@@ -1,8 +1,9 @@
+import { drawFive } from '../question-mix';
 import React, { useState } from 'react';
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import type { Candidate } from '../providers/vocabulary';
 
-export type Selection = { id: string; items: Candidate[]; scene: string };
+export type Selection = { id: string; topic: string; summary: string; items: Candidate[]; scene: string };
 export function Picker({
   cost,
   request,
@@ -10,7 +11,7 @@ export function Picker({
   close,
 }: {
   cost: number;
-  request: (topic: string) => Promise<Selection>;
+  request: (topic: string, resume?: string) => Promise<Selection>;
   apply: (s: Selection) => void;
   close: () => void;
 }) {
@@ -19,13 +20,14 @@ export function Picker({
   const [choices, choose] = useState<Candidate[]>([]);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
+  const resume = batch && batch.topic === topic && batch.items.length < 5 ? batch.id : undefined;
   async function generate() {
     wait(true);
     fail('');
     try {
-      const next = await request(topic);
+      const next = await request(topic, resume);
       setBatch(next);
-      choose([]);
+      choose(resume ? choices.flatMap(old => next.items.filter(x => x.word === old.word && x.target === old.target)) : []);
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -47,6 +49,12 @@ export function Picker({
         <p>
           DeepSeek 同时生成词语和完整词条，避开已采用的题目和当前题单，未采用的候选不记入历史。每次预留不超过 ¥{Math.ceil(cost * 1000) / 1000}。
         </p>
+        <div className="tools row">
+          {['双字词', '三字词', '四字成语'].map(label => (
+            <button type="button" className="plain" key={label} disabled={busy}
+              onClick={() => setTopic(label)}>{label}</button>
+          ))}
+        </div>
         <form
           className="topic"
           onSubmit={(e) => {
@@ -69,7 +77,7 @@ export function Picker({
                 <LoaderCircle className="spin" />
                 选词中
               </>
-            ) : batch ? (
+            ) : resume ? '保留并补题' : batch ? (
               '换一批'
             ) : (
               '生成候选词'
@@ -83,18 +91,21 @@ export function Picker({
         )}
         {batch && (
           <>
+            <p role="status">{batch.summary} 当前有 {batch.items.length} 题可选。
+              {batch.items.length < 5 && '可保留合格题再补一批。'}
+            </p>
             <div className="row">
               <h3>按出题顺序选择五个词</h3>
               <button
                 className="plain"
-                disabled={busy}
+                disabled={busy || batch.items.length < 5}
                 onClick={() => {
                   const candidates = [...batch.items];
                   for (let n = candidates.length; n > 1; n--) {
                     const i = Math.floor(Math.random() * n);
                     [candidates[n - 1], candidates[i]] = [candidates[i], candidates[n - 1]];
                   }
-                  choose(candidates.slice(0, 5));
+                  choose(drawFive(candidates).available);
                 }}
               >
                 随机选五个

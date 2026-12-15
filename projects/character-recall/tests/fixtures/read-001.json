@@ -1,0 +1,99 @@
+{
+  "id": "read-001",
+  "title": "单字认读挑战 第001期",
+  "review": "draft",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "items": [
+    {
+      "id": "q1",
+      "target": "尬",
+      "targetIndex": 1,
+      "word": "尴尬",
+      "meaning": "处境为难，或因不知怎样应对而显得不自然。",
+      "difficulty": 1,
+      "source": "自拟题，待复核 https://zdic.net/hans/尴尬",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "形容词",
+        "examples": [
+          "场面尴尬",
+          "认错人以后，他尴尬地笑了笑。"
+        ],
+        "english": "awkward"
+      }
+    },
+    {
+      "id": "q2",
+      "target": "恍",
+      "targetIndex": 0,
+      "word": "恍然大悟",
+      "meaning": "一下子明白了原先想不通的事情。",
+      "difficulty": 2,
+      "source": "自拟题，待复核 https://zdic.net/hans/恍然大悟",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "令人恍然大悟",
+          "听完解释，我才恍然大悟。"
+        ],
+        "english": "suddenly realize"
+      }
+    },
+    {
+      "id": "q3",
+      "target": "蝴",
+      "targetIndex": 0,
+      "word": "蝴蝶",
+      "meaning": "一类昆虫，翅膀宽大，常有美丽的颜色和斑纹。",
+      "difficulty": 3,
+      "source": "自拟题，待复核 https://zdic.net/hans/蝴蝶",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "名词",
+        "examples": [
+          "彩色蝴蝶",
+          "一只蝴蝶停在窗边的花上。"
+        ],
+        "english": "butterfly"
+      }
+    },
+    {
+      "id": "q4",
+      "target": "蹈",
+      "targetIndex": 3,
+      "word": "手舞足蹈",
+      "meaning": "双手舞动，两脚跳跃，形容高兴到极点。",
+      "difficulty": 4,
+      "source": "自拟题，待复核 https://zdic.net/hans/手舞足蹈",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "高兴得手舞足蹈",
+          "刚听到好消息，他就手舞足蹈起来。"
+        ],
+        "english": "dance with joy"
+      }
+    },
+    {
+      "id": "q5",
+      "target": "杳",
+      "targetIndex": 0,
+      "word": "杳无音讯",
+      "meaning": "一点消息也没有，常指失去联系后一直没有音信。",
+      "difficulty": 5,
+      "source": "自拟题，待复核 https://zdic.net/hans/杳无音讯",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "从此杳无音讯",
+          "他离开小镇后便杳无音讯。"
+        ],
+        "english": "no news at all"
+      }
+    }
+  ]
+}

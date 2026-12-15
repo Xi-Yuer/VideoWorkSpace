@@ -3,97 +3,102 @@
   "title": "单字认读挑战 第002期",
   "review": "draft",
   "audience": "大众",
-  "theme": "dark-scroll",
+  "theme": "ink-paper",
   "items": [
     {
       "id": "q1",
-      "target": "葡",
-      "targetIndex": 0,
-      "word": "葡萄",
-      "meaning": "一种落叶藤本植物，也指这种植物成串的果实。",
-      "difficulty": 1,
-      "source": "自拟题，待复核 https://zdic.net/hans/葡萄",
-      "meaningSource": "原创释义，待核",
+      "word": "内讧",
+      "target": "讧",
+      "targetIndex": 1,
+      "meaning": "集团内部因争权夺利而互相争斗。",
       "entry": {
-        "pos": "名词",
+        "pos": "动词",
         "examples": [
-          "一串葡萄",
-          "架子上挂满了紫色的葡萄。"
+          "集团发生内讧。",
+          "他们因利益分配内讧。"
         ],
-        "english": "grape"
-      }
+        "english": "internal conflict"
+      },
+      "focus": "“讧”本义争吵，较少单用，双字词“内讧”指内部纷争。",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 0b3ebd5e-2ec2-42f7-877f-04d998e2efa8",
+      "meaningSource": "deepseek-v4-pro / 0b3ebd5e-2ec2-42f7-877f-04d998e2efa8"
     },
     {
       "id": "q2",
-      "target": "蜓",
+      "word": "芦笙",
+      "target": "笙",
       "targetIndex": 1,
-      "word": "蜻蜓",
-      "meaning": "一种昆虫，身体细长，有两对透明的翅膀。",
-      "difficulty": 2,
-      "source": "自拟题，待复核 https://zdic.net/hans/蜻蜓",
-      "meaningSource": "原创释义，待核",
+      "meaning": "一种簧管乐器，常用于民族音乐。",
       "entry": {
         "pos": "名词",
         "examples": [
-          "红蜻蜓",
-          "几只蜻蜓从池塘上空飞过。"
+          "苗家芦笙舞",
+          "他吹奏芦笙欢迎远客。"
         ],
-        "english": "dragonfly"
-      }
+        "english": "reed pipe"
+      },
+      "focus": "",
+      "difficulty": 4,
+      "source": "deepseek-v4-pro / 80730c90-c343-46e6-b5e7-3d25543a77cb",
+      "meaningSource": "deepseek-v4-pro / 80730c90-c343-46e6-b5e7-3d25543a77cb"
     },
     {
       "id": "q3",
-      "target": "跷",
+      "word": "毗邻",
+      "target": "毗",
       "targetIndex": 0,
-      "word": "跷跷板",
-      "meaning": "一种中间有支点的长板，两人分坐两端交替升降。",
-      "difficulty": 3,
-      "source": "自拟题，待复核 https://zdic.net/hans/跷跷板",
-      "meaningSource": "原创释义，待核",
+      "meaning": "相邻，边界相接。",
       "entry": {
-        "pos": "名词",
+        "pos": "动词",
         "examples": [
-          "玩跷跷板",
-          "孩子们在公园里轮流玩跷跷板。"
+          "两国毗邻。",
+          "这个小镇毗邻湖泊。"
         ],
-        "english": "seesaw"
-      }
+        "english": "be adjacent to"
+      },
+      "focus": "“毗”单独出现少见，双字词“毗邻”中与“邻”搭配易联想读音。",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 0b3ebd5e-2ec2-42f7-877f-04d998e2efa8",
+      "meaningSource": "deepseek-v4-pro / 0b3ebd5e-2ec2-42f7-877f-04d998e2efa8"
     },
     {
       "id": "q4",
-      "target": "惫",
-      "targetIndex": 1,
-      "word": "疲惫不堪",
-      "meaning": "非常疲乏，已经到了难以承受的程度。",
-      "difficulty": 4,
-      "source": "自拟题，待复核 https://zdic.net/hans/疲惫不堪",
-      "meaningSource": "原创释义，待核",
+      "word": "恬静",
+      "target": "恬",
+      "targetIndex": 0,
+      "meaning": "形容环境或心情安静、宁静。",
       "entry": {
-        "pos": "成语",
+        "pos": "形容词",
         "examples": [
-          "累得疲惫不堪",
-          "走了一整天，大家都疲惫不堪。"
+          "恬静的笑容",
+          "她过着恬静的生活。"
         ],
-        "english": "exhausted"
-      }
+        "english": "quiet and peaceful"
+      },
+      "focus": "“恬”在“恬静”中常见，但单独出现时读音易犹豫。",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 932ebfc0-c476-4066-bf3e-0e6e8a05a9ed",
+      "meaningSource": "deepseek-v4-pro / 932ebfc0-c476-4066-bf3e-0e6e8a05a9ed"
     },
     {
       "id": "q5",
-      "target": "暇",
-      "targetIndex": 2,
-      "word": "目不暇接",
-      "meaning": "形容可看的事物太多，眼睛来不及一一看清。",
-      "difficulty": 5,
-      "source": "自拟题，待复核 https://zdic.net/hans/目不暇接",
-      "meaningSource": "原创释义，待核",
+      "word": "刚愎自用",
+      "target": "愎",
+      "targetIndex": 1,
+      "meaning": "固执己见，自以为是，不接受别人的意见。",
       "entry": {
-        "pos": "成语",
+        "pos": "形容词",
         "examples": [
-          "令人目不暇接",
-          "展厅里的新奇玩具让人目不暇接。"
+          "刚愎自用者",
+          "他刚愎自用，不听劝告。"
         ],
-        "english": "too many things to take in"
-      }
+        "english": "obstinate and self-willed"
+      },
+      "focus": "“愎”字单独出现易读错，但在成语“刚愎自用”中通过语境可正确识别。",
+      "difficulty": 4,
+      "source": "deepseek-v4-pro / 3cde6e98-3c78-49e9-8138-96adf69a8999",
+      "meaningSource": "deepseek-v4-pro / 3cde6e98-3c78-49e9-8138-96adf69a8999"
     }
   ]
 }
