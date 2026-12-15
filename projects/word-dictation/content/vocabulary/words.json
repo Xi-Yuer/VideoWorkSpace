@@ -1,0 +1,399 @@
+[
+  {
+    "word": "犹豫",
+    "difficulty": 2,
+    "focus": "豫的右边是象",
+    "meaning": "面对几种选择，心里反复盘算，一时拿不定主意。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "犹豫不决",
+        "她犹豫了片刻，还是举起了手。"
+      ],
+      "english": "hesitate; waver"
+    }
+  },
+  {
+    "word": "锻炼",
+    "difficulty": 2,
+    "focus": "炼是火字旁，容易误写成练",
+    "meaning": "通过运动增强体质；也指在实践中磨炼意志、增长才干。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "锻炼身体",
+        "独自带队很能锻炼人。"
+      ],
+      "english": "exercise; train"
+    }
+  },
+  {
+    "word": "尴尬",
+    "difficulty": 3,
+    "focus": "尴和尬的左边都是尢，容易误写成九",
+    "meaning": "处境为难，不好应付；也指因难为情而显得不自在。",
+    "entry": {
+      "pos": "形容词",
+      "examples": [
+        "处境尴尬",
+        "认错了人，他尴尬地笑了笑。"
+      ],
+      "english": "awkward; embarrassed"
+    }
+  },
+  {
+    "word": "膝盖",
+    "difficulty": 4,
+    "focus": "膝的右下部是水的变形",
+    "meaning": "大腿和小腿相接的关节前部，屈腿时向前突出。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "弯曲膝盖",
+        "他摔了一跤，擦破了膝盖。"
+      ],
+      "english": "knee"
+    }
+  },
+  {
+    "word": "喷嚏",
+    "difficulty": 5,
+    "focus": "嚏右边结构密，容易漏写中间的田",
+    "meaning": "鼻腔受到刺激时，气流突然从口鼻冲出并发出声音的现象。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "打喷嚏",
+        "他一连打了三个喷嚏。"
+      ],
+      "english": "sneeze"
+    }
+  },
+  {
+    "word": "奔腾",
+    "difficulty": 2,
+    "focus": "腾的右下部是马",
+    "meaning": "许多马跳跃着向前跑；也形容江水等汹涌向前。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "万马奔腾",
+        "河水奔腾着冲出峡谷。"
+      ],
+      "english": "gallop; surge"
+    }
+  },
+  {
+    "word": "谦虚",
+    "difficulty": 2,
+    "focus": "谦是言字旁",
+    "meaning": "对自己的长处和成绩不自满，乐于听取别人的意见。",
+    "entry": {
+      "pos": "形容词",
+      "examples": [
+        "谦虚谨慎",
+        "他获奖后依旧很谦虚。"
+      ],
+      "english": "modest; humble"
+    }
+  },
+  {
+    "word": "羞愧",
+    "difficulty": 3,
+    "focus": "愧是竖心旁",
+    "meaning": "因做错了事或感到自己有所欠缺而难为情。",
+    "entry": {
+      "pos": "形容词",
+      "examples": [
+        "满脸羞愧",
+        "想起说过的谎话，他很羞愧。"
+      ],
+      "english": "ashamed"
+    }
+  },
+  {
+    "word": "斟酌",
+    "difficulty": 4,
+    "focus": "斟的右边是斗",
+    "meaning": "把事情的各个方面反复加以考虑，权衡怎样做才妥当。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "反复斟酌",
+        "这个标题还得再斟酌一下。"
+      ],
+      "english": "weigh; consider"
+    }
+  },
+  {
+    "word": "遗憾",
+    "difficulty": 4,
+    "focus": "憾的右边是感",
+    "meaning": "未能如愿而留下的惋惜；也形容因事与愿违而感到可惜。",
+    "entry": {
+      "pos": "名词兼形容词",
+      "examples": [
+        "留下遗憾",
+        "没赶上最后一场演出，真遗憾。"
+      ],
+      "english": "regret; regrettable"
+    }
+  },
+  {
+    "word": "震撼",
+    "difficulty": 2,
+    "focus": "撼是提手旁",
+    "meaning": "使物体剧烈震动；也指使人的内心受到强烈冲击。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "震撼人心",
+        "山谷里回荡的歌声震撼了我。"
+      ],
+      "english": "shake; move deeply"
+    }
+  },
+  {
+    "word": "嫉妒",
+    "difficulty": 3,
+    "focus": "嫉是女字旁",
+    "meaning": "因别人具有自己想要的长处或境遇而心生不快。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "招人嫉妒",
+        "他有点儿嫉妒哥哥的好嗓子。"
+      ],
+      "english": "envy"
+    }
+  },
+  {
+    "word": "蜿蜒",
+    "difficulty": 4,
+    "focus": "蜒右边是延，容易误写成廷",
+    "meaning": "蛇类弯弯曲曲地爬行；也形容山脉、河流等曲折延伸。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "蜿蜒盘旋",
+        "一条小路蜿蜒通向山顶。"
+      ],
+      "english": "wind; meander"
+    }
+  },
+  {
+    "word": "蟾蜍",
+    "difficulty": 5,
+    "focus": "蜍右边是余，容易漏掉下面的点",
+    "meaning": "一种两栖动物，形似蛙，皮肤粗糙，背上有许多疙瘩。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "一只蟾蜍",
+        "草丛里蹲着一只蟾蜍。"
+      ],
+      "english": "toad"
+    },
+    "common": false
+  },
+  {
+    "word": "翌日",
+    "difficulty": 3,
+    "focus": "翌是羽字头",
+    "meaning": "某一天的第二天，多用于书面叙述中承接上文的日期。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "翌日清晨",
+        "他们当晚抵达，翌日便动身了。"
+      ],
+      "english": "the following day"
+    },
+    "common": false
+  },
+  {
+    "word": "斡旋",
+    "difficulty": 5,
+    "focus": "斡的右部较生僻",
+    "meaning": "在发生争执或冲突的双方之间调解，促使双方达成和解。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "从中斡旋",
+        "经邻居斡旋，两家终于和好了。"
+      ],
+      "english": "mediate"
+    },
+    "common": false
+  },
+  {
+    "word": "矗立",
+    "difficulty": 4,
+    "focus": "矗由三个直组成",
+    "meaning": "高高地直立着，多用来形容高大而醒目的建筑物等。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "巍然矗立",
+        "纪念碑矗立在广场中央。"
+      ],
+      "english": "stand tall"
+    }
+  },
+  {
+    "word": "睿智",
+    "difficulty": 3,
+    "focus": "睿的下部是目",
+    "meaning": "见识深远，善于看清事物的要害并作出明智判断。",
+    "entry": {
+      "pos": "形容词",
+      "examples": [
+        "睿智的目光",
+        "奶奶的回答既幽默又睿智。"
+      ],
+      "english": "wise; insightful"
+    }
+  },
+  {
+    "word": "磐石",
+    "difficulty": 4,
+    "focus": "磐是石字底",
+    "meaning": "厚而大的石头，常用来比喻坚固、稳固而不可动摇的事物。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "坚如磐石",
+        "桥墩立在一整块磐石上。"
+      ],
+      "english": "massive rock"
+    },
+    "common": false
+  },
+  {
+    "word": "龃龉",
+    "difficulty": 5,
+    "focus": "龃右边是且，龉右边是吾",
+    "meaning": "上下牙齿对不齐；比喻双方意见不合，彼此抵触。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "发生龃龉",
+        "两人为这件小事起了龃龉。"
+      ],
+      "english": "disagree; clash"
+    },
+    "common": false
+  },
+  {
+    "word": "抱歉",
+    "focus": "歉右边是欠，容易误写成攵",
+    "difficulty": 3,
+    "meaning": "因自己的言行使别人受到影响，心里感到过意不去。",
+    "entry": {
+      "pos": "形容词",
+      "examples": [
+        "深感抱歉",
+        "让你久等了，实在抱歉。"
+      ],
+      "english": "sorry"
+    }
+  },
+  {
+    "word": "糟糕",
+    "focus": "糟和糕都是米字旁，糟右边的曹容易少一横",
+    "difficulty": 3,
+    "meaning": "事情发展得很坏，或处境很不理想，令人着急。",
+    "entry": {
+      "pos": "形容词",
+      "examples": [
+        "情况糟糕",
+        "今天的路况比昨天还糟糕。"
+      ],
+      "english": "terrible; awful"
+    }
+  },
+  {
+    "word": "餐厅",
+    "focus": "餐的下半部分是食，容易漏写最后一点",
+    "difficulty": 3,
+    "meaning": "供人用餐的房间，也指向顾客提供饭菜的营业场所。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "学校餐厅",
+        "我们约好在餐厅门口见面。"
+      ],
+      "english": "dining room; restaurant"
+    }
+  },
+  {
+    "word": "钥匙",
+    "focus": "匙右边是匕，容易把竖弯钩的位置写反",
+    "difficulty": 3,
+    "meaning": "用来开锁或上锁的器具，也比喻解决问题的关键。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "一串钥匙",
+        "我把钥匙落在办公室了。"
+      ],
+      "english": "key"
+    }
+  },
+  {
+    "word": "橘子",
+    "focus": "橘右边的上部是矛，容易漏写一撇",
+    "difficulty": 3,
+    "meaning": "橘树的果实，外皮多呈橙黄色，果肉分瓣，味酸甜。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "剥橘子",
+        "她把橘子分给了同桌。"
+      ],
+      "english": "mandarin orange"
+    }
+  },
+  {
+    "word": "咳嗽",
+    "focus": "嗽右边是束和欠，容易写成攵",
+    "difficulty": 3,
+    "meaning": "喉咙或气管受到刺激时，气流从喉部急速冲出并发声。",
+    "entry": {
+      "pos": "动词",
+      "examples": [
+        "一阵咳嗽",
+        "他清了清嗓子，又咳嗽了两声。"
+      ],
+      "english": "cough"
+    }
+  },
+  {
+    "word": "麻烦",
+    "focus": "烦左边是火，容易与繁混淆",
+    "difficulty": 3,
+    "meaning": "事情繁琐、费事；也指给别人增添负担或请人帮忙。",
+    "entry": {
+      "pos": "形容词兼动词",
+      "examples": [
+        "怕麻烦",
+        "麻烦你帮我关一下窗户。"
+      ],
+      "english": "troublesome; bother"
+    }
+  },
+  {
+    "word": "眼镜",
+    "focus": "镜是金字旁，容易误写成境",
+    "difficulty": 3,
+    "meaning": "架在眼前，用来矫正视力或保护眼睛的器具。",
+    "entry": {
+      "pos": "名词",
+      "examples": [
+        "一副眼镜",
+        "他摘下眼镜，擦了擦镜片。"
+      ],
+      "english": "glasses"
+    }
+  }
+]

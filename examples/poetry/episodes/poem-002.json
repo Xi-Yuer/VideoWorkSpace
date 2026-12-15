@@ -1,0 +1,35 @@
+{
+  "id": "poem-002",
+  "title": "换个方向，补上句",
+  "audience": "小学古诗背诵复习",
+  "review": "draft",
+  "items": [
+    {
+      "id": "q1",
+      "poem": "登鹳雀楼",
+      "author": "王之涣",
+      "first": "白日依山尽",
+      "second": "黄河入海流",
+      "missing": "first",
+      "source": "唐·王之涣《登鹳雀楼》，示例待核版本"
+    },
+    {
+      "id": "q2",
+      "poem": "江雪",
+      "author": "柳宗元",
+      "first": "千山鸟飞绝",
+      "second": "万径人踪灭",
+      "missing": "first",
+      "source": "唐·柳宗元《江雪》，示例待核版本"
+    },
+    {
+      "id": "q3",
+      "poem": "早发白帝城",
+      "author": "李白",
+      "first": "两岸猿声啼不住",
+      "second": "轻舟已过万重山",
+      "missing": "first",
+      "source": "唐·李白《早发白帝城》，示例待核版本"
+    }
+  ]
+}

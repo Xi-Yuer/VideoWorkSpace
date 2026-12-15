@@ -1,0 +1,6 @@
+{
+  "name":"浅色水墨", "title":"#203f3e", "accent":"#23504c", "text":"#293e3c",
+  "paper":"#fff9e9", "rule":"#aa493c", "ink":"#1e3233", "red":"#af3526",
+  "timer":"#fff6dfaa", "wash":"#fff8ea14", "font":"Noto Serif SC",
+  "size":338, "gap":54, "gridTop":693, "strokeSpeed":1, "tickGain":0.28, "brushGain":0.022
+}
