@@ -1,0 +1,99 @@
+{
+  "id": "read-002",
+  "title": "单字认读挑战 第002期",
+  "review": "draft",
+  "audience": "大众",
+  "theme": "dark-scroll",
+  "items": [
+    {
+      "id": "q1",
+      "target": "葡",
+      "targetIndex": 0,
+      "word": "葡萄",
+      "meaning": "一种落叶藤本植物，也指这种植物成串的果实。",
+      "difficulty": 1,
+      "source": "自拟题，待复核 https://zdic.net/hans/葡萄",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "名词",
+        "examples": [
+          "一串葡萄",
+          "架子上挂满了紫色的葡萄。"
+        ],
+        "english": "grape"
+      }
+    },
+    {
+      "id": "q2",
+      "target": "蜓",
+      "targetIndex": 1,
+      "word": "蜻蜓",
+      "meaning": "一种昆虫，身体细长，有两对透明的翅膀。",
+      "difficulty": 2,
+      "source": "自拟题，待复核 https://zdic.net/hans/蜻蜓",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "名词",
+        "examples": [
+          "红蜻蜓",
+          "几只蜻蜓从池塘上空飞过。"
+        ],
+        "english": "dragonfly"
+      }
+    },
+    {
+      "id": "q3",
+      "target": "跷",
+      "targetIndex": 0,
+      "word": "跷跷板",
+      "meaning": "一种中间有支点的长板，两人分坐两端交替升降。",
+      "difficulty": 3,
+      "source": "自拟题，待复核 https://zdic.net/hans/跷跷板",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "名词",
+        "examples": [
+          "玩跷跷板",
+          "孩子们在公园里轮流玩跷跷板。"
+        ],
+        "english": "seesaw"
+      }
+    },
+    {
+      "id": "q4",
+      "target": "惫",
+      "targetIndex": 1,
+      "word": "疲惫不堪",
+      "meaning": "非常疲乏，已经到了难以承受的程度。",
+      "difficulty": 4,
+      "source": "自拟题，待复核 https://zdic.net/hans/疲惫不堪",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "累得疲惫不堪",
+          "走了一整天，大家都疲惫不堪。"
+        ],
+        "english": "exhausted"
+      }
+    },
+    {
+      "id": "q5",
+      "target": "暇",
+      "targetIndex": 2,
+      "word": "目不暇接",
+      "meaning": "形容可看的事物太多，眼睛来不及一一看清。",
+      "difficulty": 5,
+      "source": "自拟题，待复核 https://zdic.net/hans/目不暇接",
+      "meaningSource": "原创释义，待核",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "令人目不暇接",
+          "展厅里的新奇玩具让人目不暇接。"
+        ],
+        "english": "too many things to take in"
+      }
+    }
+  ]
+}
