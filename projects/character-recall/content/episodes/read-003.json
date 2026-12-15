@@ -1,0 +1,104 @@
+{
+  "id": "read-003",
+  "title": "单字认读挑战 第003期",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "review": "draft",
+  "items": [
+    {
+      "id": "q1",
+      "word": "隘口",
+      "target": "隘",
+      "targetIndex": 0,
+      "meaning": "狭窄险要的关口。",
+      "entry": {
+        "pos": "名词",
+        "examples": [
+          "险要的隘口",
+          "部队在隘口设下埋伏。"
+        ],
+        "english": "narrow pass"
+      },
+      "focus": "单看“隘”字可能读错，但放到“隘口”里容易想起。",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / e6d7f9a4-ec22-4932-8450-d5fa2ff4512f",
+      "meaningSource": "deepseek-v4-pro / e6d7f9a4-ec22-4932-8450-d5fa2ff4512f"
+    },
+    {
+      "id": "q2",
+      "word": "肄业",
+      "target": "肄",
+      "targetIndex": 0,
+      "meaning": "在校学习尚未毕业。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "大学肄业",
+          "他高中肄业后开始工作。"
+        ],
+        "english": "to study without graduating"
+      },
+      "focus": "“肄”易与“肆”相混，在“肄业”中固定。",
+      "difficulty": 4,
+      "source": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884",
+      "meaningSource": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884"
+    },
+    {
+      "id": "q3",
+      "word": "针砭",
+      "target": "砭",
+      "targetIndex": 1,
+      "meaning": "用石针治病，比喻指出错误。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "痛下针砭",
+          "文章针砭时弊，发人深省。"
+        ],
+        "english": "to criticize"
+      },
+      "focus": "“砭”单用易忘，在“针砭”中常见。",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884",
+      "meaningSource": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884"
+    },
+    {
+      "id": "q4",
+      "word": "一蹴而就",
+      "target": "蹴",
+      "targetIndex": 1,
+      "meaning": "踏一步就成功，形容事情轻而易举。",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "成功非一蹴而就",
+          "学习语言不能一蹴而就。"
+        ],
+        "english": "to accomplish at one stroke"
+      },
+      "focus": "“蹴”单独少见，在“一蹴而就”中常见。",
+      "difficulty": 4,
+      "source": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884",
+      "meaningSource": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884"
+    },
+    {
+      "id": "q5",
+      "word": "怙恶不悛",
+      "target": "怙",
+      "targetIndex": 0,
+      "meaning": "坚持作恶，不肯悔改。",
+      "entry": {
+        "pos": "成语",
+        "examples": [
+          "如此怙恶不悛",
+          "怙恶不悛的罪犯终受惩罚。"
+        ],
+        "english": "to persist in evil"
+      },
+      "focus": "“怙”字不算常见，但此成语固定。",
+      "difficulty": 4,
+      "source": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884",
+      "meaningSource": "deepseek-v4-pro / 0c4dd6ef-3ce5-4c04-b33d-e741c2c32884"
+    }
+  ]
+}

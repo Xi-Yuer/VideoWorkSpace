@@ -118,13 +118,16 @@ async function run() {
       if (repeated) throw Error('批内重复目标字 ' + repeated.target);
       p.questions.forEach(q => { used.add(q.word); targets.add(q.target); });
       const previous = prev?.entries.find((x: Entry) => x.id === id);
+      const manifest = previous?.dir && existsSync(previous.dir + '/manifest.json')
+        ? json(previous.dir + '/manifest.json') : undefined;
       if (
         previous &&
         ['success', 'reused', 'skipped'].includes(previous.status) &&
         previous.inputHash === e.inputHash &&
         ['video.mp4','cover.jpg','script.json','episode.json','manifest.json','caption.txt']
           .every(f => existsSync(previous.dir + '/' + f)) &&
-        hash(readFileSync(previous.dir + '/video.mp4')) === json(previous.dir + '/manifest.json').videoSha256
+        manifest?.quality?.checkedFrames > 0 && manifest.quality.checkedFrames === manifest.quality.frames &&
+        hash(readFileSync(previous.dir + '/video.mp4')) === manifest.videoSha256
       ) {
         Object.assign(e, previous, { status: 'skipped' });
         continue;

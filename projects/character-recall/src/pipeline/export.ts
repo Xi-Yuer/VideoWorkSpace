@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync 
 import { resolve } from 'node:path';
 import { hash, read, save, json, type Project } from './content';
 import type { prepare, Assets } from './assets';
+import { checkImages, checkTiming, FrameError, height, maxRepairs, width } from './frame-check';
 import type { Movie } from '../timeline';
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browserExecutable = process.env.CHROME_PATH || (existsSync(chrome) ? chrome : null);
@@ -20,7 +21,10 @@ export async function render(movie: Movie, out: string, still?: number, quality:
   };
   const composition = await selectComposition({ ...options, id: 'Challenge' });
   if (still !== undefined) {
-    await renderStill({ ...options, composition, frame: still, output: out, imageFormat: 'jpeg' });
+    await renderStill({
+      ...options, composition, frame: still, output: out,
+      imageFormat: out.endsWith('.png') ? 'png' : 'jpeg',
+    });
     return;
   }
   let percent = 0;
@@ -32,6 +36,7 @@ export async function render(movie: Movie, out: string, still?: number, quality:
     pixelFormat: 'yuv420p',
     audioCodec: 'aac',
     colorSpace: 'bt709',
+    disableSharedMemoryCapture: true,
     concurrency: quality === '4k' ? 2 : 4,
     crf: 13,
     x264Preset: 'fast',
@@ -45,7 +50,7 @@ export async function render(movie: Movie, out: string, still?: number, quality:
     },
   });
 }
-export function inspect(file: string, frames: number, quality: Quality = defaultQuality) {
+export function inspect(file: string, frames: number, quality: Quality = defaultQuality, scenes: Movie['scenes'] = []) {
   const info = JSON.parse(
     execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file], {
       encoding: 'utf8',
@@ -72,10 +77,18 @@ export function inspect(file: string, frames: number, quality: Quality = default
           audio: audio?.duration,
         }),
     );
-  execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', file, '-f', 'null', '-']);
+  const pts = execFileSync('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts', '-of', 'csv=p=0', file,
+  ], { encoding: 'utf8' });
+  checkTiming(pts.trim().split(/\s+/).map(Number), video.time_base, frames);
+  const images = execFileSync('ffmpeg', [
+    '-v', 'error', '-xerror', '-i', file, '-an', '-vf', `scale=${width}:${height}:flags=area,format=gray`,
+    '-fps_mode', 'passthrough', '-f', 'rawvideo', '-',
+  ], { maxBuffer: (frames + 1) * width * height });
+  checkImages(images, frames, scenes);
   const samples = execFileSync(
     'ffmpeg',
-    ['-v', 'error', '-i', file, '-vn', '-ar', '8000', '-ac', '1', '-f', 's16le', '-'],
+    ['-v', 'error', '-xerror', '-i', file, '-vn', '-ar', '8000', '-ac', '1', '-f', 's16le', '-'],
     { maxBuffer: 6e6 },
   );
   if (
@@ -95,9 +108,46 @@ export function inspect(file: string, frames: number, quality: Quality = default
     video: 'h264',
     audio: 'aac',
     decode: true,
+    checkedFrames: frames,
     nonSilent: true,
   };
 }
+// Run inside the unpublished work directory. Repaint only isolated captures,
+// never duplicate an adjacent frame (the timer and glyphs can be moving).
+export async function verifyExport(file: string, movie: Movie, profile: Quality) {
+  try {
+    return inspect(file, movie.frames, profile, movie.scenes);
+  } catch (error) {
+    // Bound the number of simultaneous 4K overlay inputs. Fail closed on
+    // widespread damage or timing errors instead of masking a broken render.
+    if (!(error instanceof FrameError) || error.indices.length > maxRepairs) throw error;
+    console.warn(error.message + '，按原时间轴重绘并复检');
+    const inputs: string[] = [];
+    const filters: string[] = [];
+    for (const [i, n] of error.indices.entries()) {
+      const still = file + '.' + n + '.png';
+      await render(movie, still, n, profile);
+      inputs.push('-i', still);
+      filters.push(
+        `[${i + 1}:v]scale=out_color_matrix=bt709,format=yuv420p[still${i}]`,
+        `[${i ? 'patched' + i : '0:v'}][still${i}]overlay=enable='eq(n,${n})'[patched${i + 1}]`,
+      );
+    }
+    const fixed = file + '.fixed.mp4';
+    execFileSync('ffmpeg', [
+      '-v', 'error', '-xerror', '-i', file, ...inputs,
+      '-filter_complex', filters.join(';'), '-map', `[patched${error.indices.length}]`, '-map', '0:a',
+      '-c:v', 'libx264', '-preset', 'fast', '-crf', '13', '-pix_fmt', 'yuv420p',
+      '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
+      '-c:a', 'copy', '-movflags', '+faststart', fixed,
+    ]);
+    const quality = inspect(fixed, movie.frames, profile, movie.scenes);
+    renameSync(fixed, file);
+    for (const n of error.indices) rmSync(file + '.' + n + '.png');
+    return { ...quality, repairedFrames: error.indices };
+  }
+}
+
 export function signatureFor(key: string, quality: Quality = defaultQuality) {
   return hash(
     [
@@ -108,6 +158,7 @@ export function signatureFor(key: string, quality: Quality = defaultQuality) {
       read('src/components/Dictionary.tsx'),
       read('src/index.tsx'),
       read('src/pipeline/export.ts'),
+      read('src/pipeline/frame-check.ts'),
       read('package-lock.json'),
     ].join('\n'),
   );
@@ -188,7 +239,13 @@ export async function deliver(
       '+faststart',
       file,
     ]);
-    const quality = inspect(file, movie.frames, profile);
+    let quality;
+    try {
+      quality = await verifyExport(file, movie, profile);
+    } catch (error) {
+      rmSync(source, { force: true });
+      throw error;
+    }
     execFileSync('ffmpeg', [
       '-v',
       'error',
