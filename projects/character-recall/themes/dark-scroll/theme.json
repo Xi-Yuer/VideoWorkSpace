@@ -1,6 +1,0 @@
-{
-  "name":"暗金书卷", "title":"#ffe5ac", "accent":"#ffd478", "text":"#ffebbf",
-  "paper":"#fff6df", "rule":"#86592e", "ink":"#221b18", "red":"#b52e1c",
-  "timer":"#2c1a0ce6", "wash":"#170e0812", "font":"Noto Serif SC",
-  "size":338, "gap":54, "gridTop":693, "strokeSpeed":1, "tickGain":0.28, "brushGain":0.022
-}
