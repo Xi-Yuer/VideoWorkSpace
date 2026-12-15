@@ -1,3 +1,4 @@
+import { envPath, inherited } from '../environment';
 import { randomUUID } from 'node:crypto';
 import {
   readdirSync,
@@ -70,9 +71,9 @@ const settings = [
   'VOLC_TTS_PER_10K_CNY',
 ];
 const secrets = ['DEEPSEEK_API_KEY', 'DASHSCOPE_API_KEY', 'ARK_API_KEY', 'VOLC_SPEECH_API_KEY'];
-const inherited = new Set(Object.keys(process.env));
 function refresh() {
-  const conf = parseEnv(existsSync('.env') ? read('.env') : '');
+  const file = envPath();
+  const conf = parseEnv(existsSync(file) ? read(file) : '');
   for (const k of [...settings, ...secrets]) {
     if (!inherited.has(k)) {
       if (conf[k] !== undefined) process.env[k] = conf[k];
@@ -81,7 +82,8 @@ function refresh() {
   }
 }
 export function configure(changes: Record<string, string>) {
-  let content = existsSync('.env') ? read('.env') : read('.env.example');
+  const file = envPath();
+  let content = existsSync(file) ? read(file) : read('.env.example');
   for (const [k, v] of Object.entries(changes)) {
     if (
       ![...settings, ...secrets].includes(k) ||
@@ -109,9 +111,9 @@ export function configure(changes: Record<string, string>) {
     const re = new RegExp('^[ \\t]*(?:export[ \\t]+)?' + k + '[ \\t]*=.*$', 'gm');
     content = re.test(content) ? content.replace(re, k + '=' + v) : content + '\n' + k + '=' + v + '\n';
   }
-  const tmp = '.env.' + randomUUID();
+  const tmp = file + '.' + randomUUID();
   writeFileSync(tmp, content, { mode: 0o600, flag: 'wx' });
-  renameSync(tmp, '.env');
+  renameSync(tmp, file);
   return state();
 }
 const files = (dir: string) =>

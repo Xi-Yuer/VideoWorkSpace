@@ -1,0 +1,104 @@
+{
+  "id": "read-001",
+  "title": "单字认读挑战 第001期",
+  "review": "draft",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "items": [
+    {
+      "id": "q1",
+      "word": "谮言",
+      "target": "谮",
+      "targetIndex": 0,
+      "meaning": "说坏话诬陷别人。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "听信谮言",
+          "他因小人谮言而蒙冤。"
+        ],
+        "english": "slander"
+      },
+      "focus": "“谮”是生僻字，但在“谮言”中常见，容易读错。",
+      "difficulty": 5,
+      "source": "deepseek-v4-pro / 2110056e-a4b6-48a4-b62a-ccfa2c475a1e",
+      "meaningSource": "deepseek-v4-pro / 2110056e-a4b6-48a4-b62a-ccfa2c475a1e"
+    },
+    {
+      "id": "q2",
+      "word": "深圳",
+      "target": "圳",
+      "targetIndex": 1,
+      "meaning": "地名用字，指田野间的水沟。",
+      "entry": {
+        "pos": "名词",
+        "examples": [
+          "深圳速度",
+          "我去过深圳旅游。"
+        ],
+        "english": "Shenzhen"
+      },
+      "focus": "“圳”字在“深圳”中常见，单独出现时可能犹豫读音。",
+      "difficulty": 1,
+      "source": "deepseek-v4-pro / c810ec13-28ee-42c5-8cc9-55c860bfa3f7",
+      "meaningSource": "deepseek-v4-pro / c810ec13-28ee-42c5-8cc9-55c860bfa3f7"
+    },
+    {
+      "id": "q3",
+      "word": "驰骋",
+      "target": "骋",
+      "targetIndex": 1,
+      "meaning": "骑马奔跑，比喻在某个领域充分发挥才能。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "纵马驰骋草原",
+          "他在文坛驰骋多年，影响深远。"
+        ],
+        "english": "gallop; give free rein to"
+      },
+      "focus": "",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / c272f382-1508-489e-8939-c2e7f8c860f2",
+      "meaningSource": "deepseek-v4-pro / c272f382-1508-489e-8939-c2e7f8c860f2"
+    },
+    {
+      "id": "q4",
+      "word": "斟酌",
+      "target": "酌",
+      "targetIndex": 1,
+      "meaning": "考虑事情、文字等是否可行或适当。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "请再斟酌一下。",
+          "这件事需要仔细斟酌。"
+        ],
+        "english": "consider carefully"
+      },
+      "focus": "“酌”单用时常被误读为“勺”，但放入“斟酌”中即可恢复正确读音。",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / b7cbd722-d111-457d-bd47-4dfe47dca57c",
+      "meaningSource": "deepseek-v4-pro / b7cbd722-d111-457d-bd47-4dfe47dca57c"
+    },
+    {
+      "id": "q5",
+      "word": "翩跹",
+      "target": "翩",
+      "targetIndex": 0,
+      "meaning": "轻快地跳舞。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "翩跹起舞",
+          "蝴蝶在花丛中翩跹飞舞。"
+        ],
+        "english": "flutter"
+      },
+      "focus": "“翩”容易读成“biān”，正确读音为“piān”。",
+      "difficulty": 4,
+      "source": "deepseek-v4-pro / 2110056e-a4b6-48a4-b62a-ccfa2c475a1e",
+      "meaningSource": "deepseek-v4-pro / 2110056e-a4b6-48a4-b62a-ccfa2c475a1e"
+    }
+  ]
+}

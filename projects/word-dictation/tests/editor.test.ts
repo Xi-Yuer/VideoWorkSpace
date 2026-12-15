@@ -104,7 +104,7 @@ test('选词附带释义和场景，一次生成，保留出处，台词每次�
       const data = JSON.parse(body.messages[1].content);
       if (calls === 1) {
         assert.ok(data.exclude.includes('犹豫'));
-        assert.ok(data.exclude.includes('龃龉'));
+        assert.ok(!data.exclude.includes('龃龉'));
         assert.match(body.messages[0].content, /提笔忘字/);
         assert.match(body.messages[0].content, /不按难度排序/);
         assert.match(body.messages[0].content, /偏旁混淆/);
@@ -200,7 +200,7 @@ test('随机打乱不看难度，手动补词条严格按原顺序，拒绝模�
   assert.throws(() => parseVocabulary(JSON.stringify({ items: rich }), new Set(), words), /不匹配/);
 });
 
-test('历史选词与单词替换跨请求去重，补词条仍允许原词', () =>
+test('未采用的候选可再次生成，保存后排除，补词条仍允许原词', () =>
   isolated(async () => {
     const created = new Date().toISOString();
     save('local/vocabulary/old.json', { created, mode: 'replace', item: { word: '尴尬' } });
@@ -213,17 +213,21 @@ test('历史选词与单词替换跨请求去重，补词条仍允许原词', ()
       return Response.json({ choices: [{ finish_reason: 'stop', message: { content: response } }] });
     };
     const batch = await vocabulary();
-    assert.ok(requests[0].includes('尴尬'));
-    assert.ok(!batch.items.some(i => i.word === '尴尬'));
-    const item = batch.items.at(-1)!;
+    assert.ok(!requests[0].includes('尴尬'));
+    const item = batch.items.find(i => i.word === '尴尬')!;
     response = JSON.stringify({ item });
-    await assert.rejects(replaceOneWord(['测试']), /已出现/);
-    assert.ok(requests[1].includes(item.word) && requests[1].includes('测试'));
-    response = raw;
+    assert.equal((await replaceOneWord(['测试'])).item.word, item.word);
+    assert.ok(!requests[1].includes(item.word) && requests[1].includes('测试'));
+    const items = [item, ...batch.items.filter(i => i !== item).slice(0,4)];
+    const unused = batch.items.find(i => !items.includes(i))!;
+    saveEpisode('dict-999',items.map(i=>i.word),'ink-paper',true,undefined,batch.id);
+    response = JSON.stringify({items:batch.items});
     await assert.rejects(vocabulary('换一批'), /不足五词/);
-    const items = batch.items.slice(0, 5);
+    assert.ok(items.every(i => requests[2].includes(i.word)));
+    assert.ok(!requests[2].includes(unused.word));
     response = JSON.stringify({ items });
     await vocabulary('', items.map(i => i.word));
+    assert.equal(requests[3], undefined);
     assert.equal(requests.length, 4);
   }));
 
@@ -234,7 +238,7 @@ test('主持稿过滤标点变化和近似改写，单句重写允许保留另�
   assert.equal(parseLines(p, content, history, 'opening').length, 7);
 });
 
-test('换词保存后每个词保留自己的来源，历史超出提示词上限仍拦截', () =>
+test('换词保存后每个词保留自己的来源，超过一百二十条的采用历史完整发给模型', () =>
   isolated(async () => {
     let content = raw;
     let exclude: string[] = [];
@@ -252,15 +256,16 @@ test('换词保存后每个词保留自己的来源，历史超出提示词上�
     saveEpisode('dict-997', words, 'ink-paper', true, undefined, sources);
     const saved = load('dict-997').raw.items;
     assert.ok(saved.every((item, i) => item.source.includes(sources[i])));
-    save('local/vocabulary/too-old.json', {
-      mode: 'replace', created: '2001-01-01', item: { word: '锻炼' },
-    });
-    save('local/vocabulary/more.json', {
-      mode: 'suggest', created: '2002-01-01',
-      items: Array.from({ length: 150 }, (_, i) => ({ word: '测' + String.fromCharCode(0x4e00 + i) })),
-    });
-    content = JSON.stringify({ item: { word: '锻炼' } });
+    const previous = Array.from({length:150}, (_, i) => ({word:'测'+String.fromCharCode(0x4e00+i)}));
+    for (let i=0; i<30; i++) {
+      const id = 'dict-' + (700+i);
+      save('outputs/single/'+id+'/v001/episode.json',{id,items:previous.slice(i*5,i*5+5)});
+    }
+    content = JSON.stringify({ item: previous[0] });
     await assert.rejects(replaceOneWord(['测试']), /已出现/);
-    assert.equal(exclude.length, 120);
-    assert.ok(exclude.includes('测试') && !exclude.includes('锻炼'));
+    assert.ok(exclude.includes('测试') && previous.every(i => exclude.includes(i.word)));
+    assert.ok(!exclude.includes(batch.items[1].word));
+    content = raw;
+    await assert.rejects(vocabulary(), /不足五词/);
+    assert.ok(previous.every(i => exclude.includes(i.word)));
   }));

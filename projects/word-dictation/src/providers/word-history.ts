@@ -1,58 +1,34 @@
-import { mkdirSync, readdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import { json } from '../pipeline/content';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { json, validId, type Item } from '../pipeline/content';
 
-type Draw = {
-  mode: string;
-  created: string;
-  items?: { word: string }[];
-  item?: { word: string };
-};
-
-function withHistory<T>(run: (db: DatabaseSync) => T): T {
-  mkdirSync('local/vocabulary', { recursive: true });
-  const db = new DatabaseSync('local/word-history.sqlite');
-  try {
-    db.exec(`CREATE TABLE IF NOT EXISTS draws (
-      file TEXT PRIMARY KEY, created TEXT NOT NULL, mode TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS words (
-      file TEXT NOT NULL, word TEXT NOT NULL, PRIMARY KEY(file, word)
-    );
-    BEGIN IMMEDIATE`);
-    const result = run(db);
-    db.exec('COMMIT');
-    return result;
-  } finally {
-    db.close();
-  }
-}
-
-function insert(db: DatabaseSync, file: string, row: Draw) {
-  db.prepare('INSERT OR IGNORE INTO draws VALUES (?, ?, ?)').run(file, row.created, row.mode);
-  if (row.mode !== 'suggest' && row.mode !== 'replace') return;
-  const add = db.prepare('INSERT OR IGNORE INTO words VALUES (?, ?)');
-  for (const item of row.items ?? (row.item ? [row.item] : [])) add.run(file, item.word);
-}
-
+// Count a question once per issue, even when several exports contain it.
 export function wordHistory() {
-  return withHistory((db) => {
-    // Recover pre-SQLite records and any JSON saved just before an interrupted index update.
-    const known = new Set(db.prepare('SELECT file FROM draws').all().map((r) => r.file));
-    for (const file of readdirSync('local/vocabulary')) {
-      if (file.endsWith('.json') && !known.has(file)) {
-        insert(db, file, json('local/vocabulary/' + file));
-      }
+  const rows = new Map<string, { word: string; issues: Set<string>; latest: string }>();
+  function collect(file: string) {
+    const episode = json(file);
+    if (!validId(episode.id) || !Array.isArray(episode.items)) return;
+    const latest = statSync(file).mtime.toISOString();
+    for (const item of episode.items as Item[]) {
+      const { word } = item;
+      if (typeof word !== 'string' || !/^\p{Script=Han}{2}$/u.test(word)) continue;
+      const key = word;
+      const row = rows.get(key) ?? { word, issues: new Set<string>(), latest };
+      row.issues.add(episode.id);
+      if (row.latest < latest) row.latest = latest;
+      rows.set(key, row);
     }
-    return db
-      .prepare(`SELECT word, count(*) AS hits, max(created) AS latest
-                FROM words JOIN draws USING(file)
-                GROUP BY word ORDER BY latest DESC, word`)
-      .all()
-      .map((r) => ({ word: String(r.word), hits: Number(r.hits), latest: String(r.latest) }));
-  });
-}
-
-export function recordDraw(file: string, row: Draw) {
-  withHistory((db) => insert(db, file, row));
+  }
+  for (const file of readdirSync('content/episodes')) {
+    if (file.endsWith('.json') && validId(file.slice(0, -5))) collect('content/episodes/' + file);
+  }
+  // Only completed version directories, never generation logs or in-progress exports.
+  if (existsSync('outputs')) {
+    for (const file of readdirSync('outputs', { recursive: true, encoding: 'utf8' })) {
+      if (/^[a-z0-9-]+[/\\][a-z0-9-]+[/\\]v\d+[/\\]episode\.json$/.test(file))
+        collect('outputs/' + file);
+    }
+  }
+  return [...rows.values()]
+    .map(({ issues, ...row }) => ({ ...row, hits: issues.size }))
+    .sort((a, b) => b.latest.localeCompare(a.latest) || a.word.localeCompare(b.word));
 }

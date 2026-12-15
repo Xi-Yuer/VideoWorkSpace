@@ -1,3 +1,4 @@
+import './bootstrap';
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
@@ -21,7 +22,6 @@ import { defaultQuality, parseQuality, profiles } from './quality';
 // npm also runs the prepare lifecycle during install. Never call a model there.
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === 'prepare' && !args.length) process.exit(0);
-if (existsSync('.env')) process.loadEnvFile('.env');
 const { values: v } = parseArgs({
   args,
   options: {

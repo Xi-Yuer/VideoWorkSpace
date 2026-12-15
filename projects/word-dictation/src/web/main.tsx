@@ -205,7 +205,7 @@ function Settings({
             <X />
           </button>
         </div>
-        <p>密钥仅写入本机 .env，已保存的密钥不会回传页面。</p>
+        <p>设置写入项目根目录 .env，工作区内各栏目共用。已保存的密钥不会回传页面。</p>
         <h3>选词、释义与主持台词</h3>
         {field('DeepSeek 模型', 'DEEPSEEK_MODEL', [
           ['deepseek-flash', 'DeepSeek Flash'],
@@ -830,7 +830,7 @@ function Workbench({ initial }: { initial: Config }) {
                     </button>
                   </div>
                   <p className="estimate">
-                    常说常用，落笔容易卡壳。每次由 AI 生成，排除往期与历史候选。整批预留约 ¥
+                    常说常用，落笔容易卡壳。每次由 AI 生成，避开已采用的题目和当前题单。整批预留约 ¥
                     {data.vocabCost.toFixed(3)}。
                   </p>
                   <div className="words">
@@ -1302,13 +1302,13 @@ function Workbench({ initial }: { initial: Config }) {
               <h2>选词记录 · {history.length} 个词</h2>
               <button className="icon" onClick={() => showHistory(undefined)} aria-label="关闭"><X /></button>
             </div>
-            <p>按最近出现时间排列。未保存的 AI 候选也会排除，补全词条不计入。</p>
+            <p>只统计已保存题单和已导出版本，同一期重复导出只算一次。未采用的候选不计入。</p>
             <input type="search" placeholder="查找词语" aria-label="查找词语" value={filterWord}
               onChange={(e) => setFilterWord(e.target.value)} />
             <div className="word-history">
               {history.filter((row) => row.word.includes(filterWord.trim())).map(({ word, hits, latest }) => (
                 <div key={word}>
-                  <strong>{word}</strong> · {hits} 次
+                  <strong>{word}</strong> · {hits} 期
                   <small>{new Date(latest).toLocaleDateString('zh-CN')}</small>
                 </div>
               ))}
@@ -1319,7 +1319,7 @@ function Workbench({ initial }: { initial: Config }) {
       {picker && (
         <Picker
           cost={data.vocabCost}
-          request={(topic, exclude) => api<Selection>('vocabulary', { topic, exclude: [...exclude, ...words.filter(w => /^\p{Script=Han}{2}$/u.test(w))] })}
+          request={(topic) => api<Selection>('vocabulary', { topic, exclude: words.filter(w => /^\p{Script=Han}{2}$/u.test(w)) })}
           apply={useSelection}
           close={() => openPicker(false)}
         />

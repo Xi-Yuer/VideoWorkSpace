@@ -10,7 +10,7 @@ export function Picker({
   close,
 }: {
   cost: number;
-  request: (topic: string, exclude: string[]) => Promise<Selection>;
+  request: (topic: string) => Promise<Selection>;
   apply: (s: Selection) => void;
   close: () => void;
 }) {
@@ -23,7 +23,7 @@ export function Picker({
     wait(true);
     fail('');
     try {
-      const next = await request(topic, batch?.items.map((i) => i.word) ?? []);
+      const next = await request(topic);
       setBatch(next);
       choose([]);
     } catch (e) {
@@ -45,7 +45,7 @@ export function Picker({
           </button>
         </div>
         <p>
-          DeepSeek 同时生成词语和完整词条，排除往期、当前词单和历史候选。每次预留不超过 ¥{Math.ceil(cost * 1000) / 1000}。
+          DeepSeek 同时生成词语和完整词条，避开已采用的题目和当前题单，未采用的候选不记入历史。每次预留不超过 ¥{Math.ceil(cost * 1000) / 1000}。
         </p>
         <form
           className="topic"

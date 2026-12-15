@@ -1,3 +1,4 @@
+import '../bootstrap';
 import { wordHistory } from '../providers/word-history';
 import { createServer } from 'node:http';
 import { existsSync, createReadStream, statSync } from 'node:fs';
