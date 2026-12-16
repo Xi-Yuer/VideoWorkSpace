@@ -59,15 +59,21 @@ export function mix(questions: Question[], clips: Int16Array[], theme: Theme, fi
     for (const letter of s.letters) {
       let begin = letter.start;
       for (const end of letter.ends) {
-        const n = Math.floor((end - begin) * samples * 0.85);
+        // Keep a quiet lift between strokes, especially in dense characters.
+        const frames = end - begin;
+        const n = Math.floor(frames * samples * 0.65);
+        const pressure = Math.min(1, 0.6 + frames * 0.06);
+        const gain = 30000 * theme.brushGain * pressure * (begin === letter.start ? 1.12 : 1);
         let low = 0,
-          high = 0;
+          high = 0,
+          soft = 0;
         for (let j = 0; j < n; j++) {
           const v = noise();
           low += 0.12 * (v - low);
           high += 0.55 * (v - high);
+          soft += 0.38 * (high - low - soft);
           track[begin * samples + j] = Math.round(
-            30000 * theme.brushGain * (high - low) * Math.sin((Math.PI * j) / n),
+            gain * soft * Math.sin((Math.PI * j) / n),
           );
         }
         begin = end;
