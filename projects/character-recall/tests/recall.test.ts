@@ -34,13 +34,22 @@ test('两套主题，所有词长与目标位置，七段朗读，逐帧检查',
       assert.equal(s.hold,s.voice);
       assert.equal(cues[i+1].start,s.voice);
       assert.equal(cues[i+1].text, answer(s));
-      assert.ok(s.end >= cues[i+1].end + 12 && s.end - s.voice >= 135);
+      assert.equal(s.end, Math.max(s.voice + 75, cues[i+1].end + 12));
+      if (i) assert.equal(s.start, scenes[i-1].end);
     }
     assert.ok(frames >= cues[6].end && frames >= scenes[4].end + 90);
   }
   assert.equal(answer(p.questions[4]), '杳，杳无音讯。');
   assert.equal(p.questions[4].pinyin[0], 'yǎo');
   assert.throws(() => parseLines(p, JSON.stringify({opening:'先看尴尬。',closing:'怎么样？'})), /泄露/);
+});
+
+test('答案显示两秒半，长音频完整保留，释义长度不改变换题时间', () => {
+  const questions = p.questions.map(q => ({ ...q, meaning: '释'.repeat(44) }));
+  const { scenes, cues } = timeline(questions, [38, 62, 63, 64, 210]);
+  assert.deepEqual(scenes.map(s => s.end - s.hold), [75, 75, 75, 76, 222]);
+  assert.deepEqual(scenes.map((s, i) => s.end - cues[i].end), [37, 13, 12, 12, 12]);
+  assert.ok(scenes.every(s => s.voice - s.start === 90 + 9 + 45));
 });
 
 test('目标字、索引、重复、错音、缺项及正式审核门槛', () => {

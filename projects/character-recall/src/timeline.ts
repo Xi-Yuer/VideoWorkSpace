@@ -63,6 +63,11 @@ export type Movie = {
 
 export const answer = (q: Pick<Question, 'target' | 'word'>) => q.target + '，' + q.word + '。';
 
+// Keep the full pronunciation and a 0.4-second pause for longer clips.
+export function answerEnd(voice: number, spokenEnd: number) {
+  return Math.max(voice + 75, spokenEnd + 12);
+}
+
 export function timeline(
   questions: Question[],
   voiceFrames: number[],
@@ -90,9 +95,7 @@ export function timeline(
     const hint = reveal + 9;
     const voice = hint + 45;
     const spokenEnd = place(voice);
-    const count = (q.meaning?.length ?? 0) + (q.entry?.examples.join('').length ?? 0)
-      + (q.citation?.quote.length ?? 0);
-    next = Math.max(spokenEnd + 12, voice + Math.max(135, Math.ceil(count * 2.4)));
+    next = answerEnd(voice, spokenEnd);
     return { ...q, letters: glyphs, start, countdown, reveal, hint, voice, hold: voice, end: next };
   });
   let frames = next + 90;

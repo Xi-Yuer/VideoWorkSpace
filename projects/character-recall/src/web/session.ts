@@ -1,4 +1,5 @@
 import { envPath, inherited } from '../environment';
+import { answerEnd } from '../timeline';
 import { rememberScript } from '../pipeline/saved-script';
 import { randomUUID } from 'node:crypto';
 import {
@@ -521,6 +522,10 @@ export function restoreProgress(id: string) {
           !existsSync('public/' + movie.bg) || !existsSync('public/' + movie.sound)) continue;
       if (record.model && script && ['demo', 'offline'].includes(record.model) !==
           ['demo', 'offline'].includes(script.model)) continue;
+      // The same recording may have older cached previews with a longer answer hold.
+      const words = movie.cues.filter(c => c.kind === 'word');
+      if (words.length !== movie.scenes.length || movie.scenes.some((s, i) =>
+        s.voice !== words[i].start || s.end !== answerEnd(s.voice, words[i].end))) continue;
       const lines = movie.cues.map(({ start, end, ...line }) => line);
       if (!script || JSON.stringify(lines) !== JSON.stringify(script.lines)) continue;
       const a: Preview['a'] = {
