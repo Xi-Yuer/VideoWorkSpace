@@ -168,6 +168,7 @@ function Board({
   const size = Math.min(t.size, Math.floor((924 - (n - 1) * gap) / n));
   const progress = Math.min(1, Math.max(0, (frame - s.reveal + 1) / (s.hint - s.reveal)));
   const k = progress * progress * (3 - 2 * progress);
+  const answerProgress = (frame - s.hold + 1) / (s.end - s.hold);
   const view = frame;
   const asked = view < s.reveal;
   return (
@@ -208,7 +209,12 @@ function Board({
         s.meaning &&
         (s.entry ? (
           <div style={{ ...center(t.gridTop + t.size + 38) }}>
-            <div style={{ width: 880, fontSize: s.citation ? 34 : 41 }}>
+            <div style={{ width: 880, position: 'relative', fontSize: s.citation ? 34 : 41 }}>
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 6,
+                background: t.rule + '44' }}>
+                <div style={{ width: '100%', height: '100%', background: t.accent,
+                  transformOrigin: 'left', transform: `scaleX(${answerProgress})` }} />
+              </div>
               <Dictionary t={t} word={s.word} meaning={s.meaning} entry={s.entry} citation={s.citation} />
             </div>
           </div>

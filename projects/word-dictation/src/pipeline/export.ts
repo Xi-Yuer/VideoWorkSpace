@@ -114,7 +114,7 @@ export function signatureFor(key: string, quality: Quality = defaultQuality) {
 }
 export async function deliver(
   p: Project,
-  a: Assets,
+  a: Pick<Assets, 'script' | 'preview'> & { image: Assets['image'] | 'cached'; voice: Assets['voice'] | 'cached' },
   prepared: Awaited<ReturnType<typeof prepare>>,
   batch: string,
   profile: Quality = defaultQuality,

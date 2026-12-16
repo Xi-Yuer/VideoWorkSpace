@@ -137,6 +137,7 @@ export async function writeScript(
 ) {
   const recent = offline ? [] : history();
   const options = { opening: [] as string[], closing: [] as string[] };
+  let familiar = false;
   const script = localScript(p);
   const id = randomUUID();
   if (!offline) {
@@ -147,6 +148,13 @@ export async function writeScript(
       throw Error('主持稿只允许开场和收尾');
     const openings = candidates(p, 'opening', raw.opening, recent.flat());
     const closings = candidates(p, 'closing', raw.closing, recent.flat());
+    if (editable) {
+      for (const [kind, group] of [['opening', openings], ['closing', closings]] as const) {
+        if (group.valid.length) continue;
+        group.valid = candidates(p, kind, raw[kind], []).valid;
+        if (group.valid.length) familiar = true;
+      }
+    }
     // Pick a compatible pair first so a conflicting backup never disqualifies the only usable line.
     const compatible = (a: string, b: string) => !similar(normalized(a), normalized(b));
     const first = openings.valid.find(a => closings.valid.some(b => compatible(a, b)));
@@ -165,7 +173,7 @@ export async function writeScript(
   }
   const path = 'local/scripts/' + p.raw.id + '/' + id + '.json';
   if (script.lines.every(line => line.text)) save(path, script);
-  return { script, path, options };
+  return { script, path, options, familiar };
 }
 
 const lineInstruction = (kind: 'opening' | 'closing') =>
@@ -202,7 +210,9 @@ export async function rewriteLine(
   const id = randomUUID();
   const response = await requestJSON(chat, 256, estimateJSON(chat, 256), id, reserve);
   const raw = readHost(response.content);
-  const { valid, reason } = candidates(p, kind, raw[kind], [...recent.flat(), keep, current]);
+  const fresh = candidates(p, kind, raw[kind], [...recent.flat(), keep, current]);
+  const familiar = !fresh.valid.length;
+  const { valid, reason } = familiar ? candidates(p, kind, raw[kind], [keep]) : fresh;
   if (!valid.length) throw Error(reason + '，原稿已保留。可直接编辑或换用备选。');
   const text = valid[0];
   const lines = kind === 'opening' ? assemble(p, text, keep) : assemble(p, keep, text);
@@ -216,7 +226,7 @@ export async function rewriteLine(
   };
   const path = 'local/scripts/' + p.raw.id + '/' + id + '.json';
   if (keep) save(path, script);
-  return { script, path, text, kind, options: valid };
+  return { script, path, text, kind, options: valid, familiar };
 }
 
 export function estimateJSON(chat: { role: string; content: string }[], limit: number) {

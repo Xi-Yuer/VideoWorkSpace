@@ -2,6 +2,7 @@ import { envPath, inherited } from '../environment';
 import { randomUUID } from 'node:crypto';
 import {
   readdirSync,
+  statSync,
   existsSync,
   mkdirSync,
   rmSync,
@@ -419,7 +420,7 @@ export async function rewriteCue(
     throw Error('稿件已过期或题单有变，请重新生成主持稿');
   const result = await rewriteLine(p, kind, keep, reserve, current);
   if (draft.script.model !== 'demo') draft.script = result.script;
-  return { text: result.text, options: result.options, script: draft.script };
+  return { text: result.text, familiar: result.familiar, options: result.options, script: draft.script };
 }
 export function artBoard(id: string, theme: string) {
   refresh();
@@ -452,7 +453,7 @@ export { resolveArtFile };
 const drafts = new Map<string, { id: string; stamp: string; script: Script }>();
 type Preview = {
   p: ReturnType<typeof load>;
-  a: ReturnType<typeof planAssets>;
+  a: Parameters<typeof deliver>[1];
   data: Awaited<ReturnType<typeof prepare>>;
 };
 const previews = new Map<string, Preview>();
@@ -462,10 +463,131 @@ function remember<T>(map: Map<string, T>, data: T) {
   if (map.size > 20) map.delete(map.keys().next().value!);
   return key;
 }
+// Read only local snapshots. Restoring a tab must never schedule generation.
+function newest(dir: string, pattern: RegExp) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(name => pattern.test(name))
+    .map(name => ({ path: dir + '/' + name, time: statSync(dir + '/' + name).mtimeMs }))
+    .sort((a,b) => b.time - a.time);
+}
+
+function matchingScript(p: Preview['p']) {
+  for (const { path } of newest('local/scripts/' + p.raw.id, /^[a-z0-9-]+\.json$/)) {
+    try {
+      const script: Script = json(path);
+      if (script.episode !== p.raw.id || script.lines.length !== p.questions.length + 2) continue;
+      const lines = parseLines(p, JSON.stringify({
+        opening: script.lines[0].text, closing: script.lines.at(-1)?.text,
+      }));
+      if (JSON.stringify(lines) === JSON.stringify(script.lines)) return script;
+    } catch {
+      // Older or incomplete drafts must not hide a usable earlier version.
+    }
+  }
+}
+
+export function restoreProgress(id: string) {
+  const p = load(id);
+  const script = matchingScript(p);
+  const editable = script && (script.model === 'offline' ? { ...script, model: 'demo' } : script);
+  const draft = editable && {
+    script: editable,
+    token: remember(drafts, { id, stamp: hash(JSON.stringify(p.raw)), script: editable }),
+  };
+  const art = selectedArt(id, p.themeId);
+  const bg = 'generated/' + hash(readFileSync(art?.path ?? p.path + '/preview.png')) + '.png';
+  for (const { path } of newest('.cache', /^[a-f0-9]{64}\.json$/)) {
+    try {
+      const record = json(path);
+      const movie: Preview['data']['movie'] = record.movie;
+      const key = path.slice('.cache/'.length, -5);
+      if (!movie || movie.issue !== (id.match(/\d+$/)?.[0] ?? id) ||
+          movie.theme.name !== p.theme.name || movie.scenes.length !== p.questions.length ||
+          !movie.scenes.every((s,i) => {
+            const q = p.questions[i];
+            return s.word === q.word && s.meaning === q.meaning &&
+              JSON.stringify(s.entry) === JSON.stringify(q.entry) &&
+              JSON.stringify(s.citation) === JSON.stringify(q.citation) &&
+              JSON.stringify(s.pinyin) === JSON.stringify(q.pinyin);
+          })) continue;
+      if (movie.sound !== 'generated/' + key + '.wav' || !/^generated\/[a-f0-9]{64}\.png$/.test(movie.bg) ||
+          (movie.bg !== bg && !(p.raw.review === 'archived' && movie.cues.length === 5 &&
+            movie.bg === 'generated/' + hash(readFileSync(p.path + '/preview.png')) + '.png')) ||
+          !existsSync('public/' + movie.bg) || !existsSync('public/' + movie.sound)) continue;
+      if (record.model && script && ['demo', 'offline'].includes(record.model) !==
+          ['demo', 'offline'].includes(script.model)) continue;
+      const lines = movie.cues.map(({ start, end, ...line }) => line);
+      const source = script ?? (lines.length === p.questions.length && lines.every((l,i) =>
+        l.kind === 'word' && l.question === i + 1 && l.text === p.questions[i].word + '。')
+        ? { episode: id, model: 'offline', created: statSync(path).mtime.toISOString(), lines } : undefined);
+      if (!source || JSON.stringify(lines) !== JSON.stringify(source.lines)) continue;
+      const a: Preview['a'] = {
+        script: source, image: record.image ?? 'cached', voice: record.voice ?? 'cached',
+        preview: p.raw.review !== 'checked' || !record.voice || record.voice === 'local' || record.image === 'local',
+      };
+      const data = { movie, propsFile: path, key, materials: record.materials ?? [] };
+      return { draft, prepared: { preview: remember(previews, { p, a, data }), movie } };
+    } catch {
+      // Ignore unreadable legacy cache entries, keeping the editable script.
+    }
+  }
+  return { draft };
+}
+
+// Only the two host lines are reusable. The episode's questions always come from parseLines.
+export function pastScripts(id: string) {
+  const p = load(id);
+  const rows: { opening: string; closing: string; source: string }[] = [];
+  const seen = new Set<string>();
+  function add(opening: string, closing: string, source: string) {
+    const key = JSON.stringify({ opening, closing });
+    if (seen.has(key)) return;
+    try {
+      parseLines(p, key);
+      seen.add(key);
+      rows.push({ opening, closing, source });
+    } catch {
+      // Older copies may exceed today's limits or give away a current answer.
+    }
+  }
+  const root = 'local/scripts';
+  if (existsSync(root)) {
+    const records = readdirSync(root, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && validId(entry.name))
+      .flatMap(entry => newest(root + '/' + entry.name, /^[a-z0-9-]+\.json$/))
+      .sort((a, b) => b.time - a.time);
+    for (const { path } of records) {
+      try {
+        const script: Script = json(path);
+        const first = script.lines[0], last = script.lines.at(-1);
+        if (first?.kind === 'opening' && last?.kind === 'closing')
+          add(first.text, last.text, script.episode);
+      } catch { /* Skip incomplete local files. */ }
+    }
+  }
+  if (existsSync('local/host-history.json')) {
+    const history: string[][] = json('local/host-history.json');
+    for (const pair of history.reverse()) if (pair.length === 2) add(pair[0], pair[1], '近期记录');
+  }
+  return rows;
+}
+
+export function reuseHost(id: string, copy: unknown, demo: boolean) {
+  const p = load(id);
+  const script: Script = {
+    episode: id, model: demo ? 'demo' : 'reused', created: new Date().toISOString(),
+    lines: parseLines(p, JSON.stringify(copy)),
+  };
+  save('local/scripts/' + id + '/' + randomUUID() + '.json', script);
+  const token = remember(drafts, { id, script, stamp: hash(JSON.stringify(p.raw)) });
+  return { token, script };
+}
+
 export async function draft(id: string, demo: boolean) {
   refresh();
   const p = load(id);
   let script: Script;
+  let familiar = false;
   let options;
   if (demo) {
     const sample = {
@@ -482,10 +604,10 @@ export async function draft(id: string, demo: boolean) {
       lines: parseLines(p, JSON.stringify(sample)),
     };
   } else {
-    ({ script, options } = await writeScript(p, false, reserve, true));
+    ({ script, options, familiar } = await writeScript(p, false, reserve, true));
   }
   const token = remember(drafts, { id, script, stamp: hash(JSON.stringify(p.raw)) });
-  return { token, script, options };
+  return { token, script, options, familiar };
 }
 export async function preview(token: string, copy: unknown) {
   refresh();
@@ -513,6 +635,7 @@ export async function publishLocal(key: string, quality = defaultQuality) {
   const session = previews.get(key);
   if (!session) throw Error('预览已过期，请重新合成');
   const { p, a, data } = session;
+  if (JSON.stringify(load(p.raw.id).raw) !== JSON.stringify(p.raw)) throw Error('题单已更新，请重新合成');
   try {
     const result = await deliver(p, a, data, 'workbench', parseQuality(quality));
     return { ...result, link: '/' + result.dir + '/video.mp4' };

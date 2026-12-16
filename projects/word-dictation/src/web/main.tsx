@@ -91,7 +91,8 @@ type Art = {
   price: number;
 };
 type Copy = { opening: string; closing: string };
-type Draft = { script: Script; token: string; options?: Record<keyof Copy, string[]> };
+type PastScript = Copy & { source: string };
+type Draft = { familiar?: boolean; script: Script; token: string; options?: Record<keyof Copy, string[]> };
 type Prepared = { preview: string; movie: Movie };
 const providers = [
   ['local', '本机预览'],
@@ -306,6 +307,9 @@ function Workbench({ initial }: { initial: Config }) {
     [busy, setBusy] = useState(''),
     [error, fail] = useState(''),
     [note, info] = useState('');
+  const [past, setPast] = useState<PastScript[]>(),
+    [picked, setPicked] = useState<Copy>({ opening: '', closing: '' }),
+    [pastError, setPastError] = useState('');
   const [draft, setDraft] = useState<Draft>(),
     [copy, edit] = useState<Copy>(),
     [prepared, ready] = useState<Prepared>(),
@@ -376,7 +380,20 @@ function Workbench({ initial }: { initial: Config }) {
     setPrompt('');
     setTheme(e.theme);
     selectWord(0);
-    void loadArt(e.id, e.theme).catch((err) => fail((err as Error).message));
+    task('正在读取本期进度', async () => {
+      const progress = data.episodes.some(ep => ep.id === e.id)
+        ? await api<{ draft?: Draft; prepared?: Prepared }>('progress', { id: e.id })
+        : {};
+      if (progress.draft) {
+        const lines = progress.draft.script.lines;
+        setDraft(progress.draft);
+        edit({ opening: lines[0].text, closing: lines.at(-1)!.text });
+      }
+      ready(progress.prepared);
+      if (progress.prepared) info('已恢复上次预览，可直接查看或导出。');
+      else if (progress.draft) info('已恢复本期主持稿。');
+      await loadArt(e.id, e.theme);
+    });
   }
   function newEp() {
     const n = Math.max(0, ...data.episodes.map((e) => Number(num(e.id)) || 0)) + 1;
@@ -530,19 +547,23 @@ function Workbench({ initial }: { initial: Config }) {
     if (!copy || !draft) return;
     const keep = kind === 'opening' ? copy.closing : copy.opening;
     task(kind === 'opening' ? '正在重写开场' : '正在重写收尾', async () => {
-      const r = await api<{ text: string; options: string[]; script: Script }>('rewrite-cue', {
+      const r = await api<{ familiar?: boolean; text: string; options: string[]; script: Script }>('rewrite-cue', {
         id: episode.id,
         kind,
         keep,
         token: draft.token,
         current: copy[kind],
       });
+      if (r.text === copy[kind]) {
+        info('这次生成的台词和原句相同，已保留原稿。也可以选用往期台词。');
+        return;
+      }
       const options = draft.options ?? { opening: [], closing: [] };
       setDraft({ ...draft, script: r.script, options: {
         ...options, [kind]: [...new Set([...r.options, copy[kind]].filter(Boolean))],
       } });
       editCopy({ ...copy, [kind]: r.text });
-      info(kind === 'opening' ? '已换开场，收尾保持不变。' : '已换收尾，开场保持不变。');
+      info(r.familiar ? familiarNote : kind === 'opening' ? '已换开场，收尾保持不变。' : '已换收尾，开场保持不变。');
       setData(await api<Config>('state'));
     });
   }
@@ -600,6 +621,35 @@ function Workbench({ initial }: { initial: Config }) {
       ready(undefined);
     });
   }
+  function openPast() {
+    task('读取往期台词', async () => {
+      if (dirty) await save();
+      const rows = await api<PastScript[]>('past-scripts', { id: episode.id });
+      setPicked(copy ?? { opening: '', closing: '' });
+      setPastError('');
+      setPast(rows);
+    });
+  }
+  async function applyPast() {
+    if (copy?.opening === picked.opening && copy.closing === picked.closing) {
+      setPast(undefined);
+      return;
+    }
+    await task('保存选用的台词', async () => {
+      try {
+        const d = await api<Draft>('reuse-host', { id: episode.id, copy: picked, demo });
+        setDraft(d);
+        editCopy(picked);
+        setPast(undefined);
+        go(1);
+        info('已保存选用的台词，中间五题沿用本期题单。');
+        document.querySelector('.panel')?.scrollIntoView({ block: 'start' });
+      } catch (e) {
+        setPastError((e as Error).message);
+      }
+    });
+  }
+  const familiarNote = '台词与往期相似，可以直接采用，也可以从往期台词中另选。';
   function generate(demo: boolean) {
     if (!demo && !modelReady) {
       settings(true);
@@ -619,11 +669,14 @@ function Workbench({ initial }: { initial: Config }) {
       }
       edit(next);
       setDraft(d);
-      ready(undefined);
-      output('');
+      if (copy?.opening !== next.opening || copy?.closing !== next.closing ||
+          (draft?.script.model === 'demo') !== demo) {
+        ready(undefined);
+        output('');
+      }
       go(1);
       document.querySelector('.panel')?.scrollIntoView({ block: 'start' });
-      info(missing.length ? missing.map(k => k === 'opening' ? '开场' : '收尾').join('、') +
+      info(d.familiar ? familiarNote : missing.length ? missing.map(k => k === 'opening' ? '开场' : '收尾').join('、') +
         '没有通过查重或格式检查的新句。' + (copy ? '已保留原句。' : '请补写或单独生成。') : '');
     });
   }
@@ -631,6 +684,9 @@ function Workbench({ initial }: { initial: Config }) {
     task('合成配音，编排时间轴', async () => {
       const result = await api<Prepared>('preview', { token: draft!.token, copy });
       ready(result);
+      if (draft) setDraft({ ...draft, script: {
+        ...draft.script, lines: result.movie.cues.map(({ start, end, ...line }) => line),
+      } });
       go(2);
       output('');
     });
@@ -810,14 +866,16 @@ function Workbench({ initial }: { initial: Config }) {
               {['词单与主题', '主持台词', '预览与导出'].map((name, i) => (
                 <button
                   key={name}
-                  disabled={!!busy || (i === 1 && !draft) || (i === 2 && !prepared)}
+                  disabled={!!busy}
+                  aria-current={step === i ? 'step' : undefined}
                   onClick={() => {
                     go(i);
                     fail('');
+                    info('');
                   }}
                   className={step === i ? 'on' : ''}
                 >
-                  <b>{step > i ? <Check size={14} /> : i + 1}</b>
+                  <b>{step !== i && [!dirty, !!draft, !!prepared][i] ? <Check size={14} /> : i + 1}</b>
                   {name}
                 </button>
               ))}
@@ -1090,6 +1148,16 @@ function Workbench({ initial }: { initial: Config }) {
                     </button>
                   </div>
                 </>
+              ) : (step === 1 && !draft) || (step === 2 && !prepared) ? (
+                <section className="step-empty">
+                  <h2>{step === 1 ? '主持台词' : '预览与导出'}</h2>
+                  {step === 1 && !dirty && <button className="small" onClick={openPast}><List />选用往期台词</button>}
+                  <p>{!draft
+                    ? dirty ? '请先完成本期题单，再生成主持稿或试用示例稿。'
+                      : prepared ? '本期预览只含题目朗读，没有开场和收尾。'
+                      : '当前题单还没有可用的主持稿。可以生成或试用示例稿。'
+                    : '主持稿已保留。当前版本还没有可用的预览，请确认台词后合成配音。'}</p>
+                </section>
               ) : step === 1 ? (
                 <>
                   <div className="row">
@@ -1100,13 +1168,17 @@ function Workbench({ initial }: { initial: Config }) {
                     </button>
                   </div>
                   <p>可直接编辑或免费切换备选。每次 AI 重写会请求一次模型。</p>
+                  <button className="small past-link" onClick={openPast}><List />选用往期台词</button>
                   <div className="script">{draftFields}</div>
+                  {prepared && <button className="plain" onClick={voice}>
+                    <Volume2 />重新合成配音
+                  </button>}
                 </>
               ) : (
                 <>
                   <div className="row">
                     <h2>音画时间轴</h2>
-                    <span className="badge">{demo ? '示例稿' : draft?.script.model}</span>
+                    <span className="badge">{demo ? '示例稿' : draft?.script.model === 'reused' ? '往期台词' : draft?.script.model ?? '仅朗读'}</span>
                   </div>
                   <p>点击任意片段定位预览。导出沿用当前配音和时间轴。</p>
                   <div className="track">
@@ -1149,6 +1221,9 @@ function Workbench({ initial }: { initial: Config }) {
                   )}
                 </>
               )}
+              {step === 0 && <button className="plain past-link" onClick={openPast}>
+                <List />选用往期台词{dirty ? '（先保存题单）' : ''}
+              </button>}
               {error && (
                 <div className="error" role="alert">
                   {error}
@@ -1166,7 +1241,20 @@ function Workbench({ initial }: { initial: Config }) {
                     <LoaderCircle className="spin" />
                     {busy}…
                   </div>
-                ) : step === 0 ? (
+                ) : step === 0 && (draft || prepared) ? (
+                  <>
+                    <button className="secondary" onClick={() => generate(false)}>重新生成主持稿</button>
+                    <button className="primary" onClick={() => go(draft ? 1 : 2)}>
+                      {draft ? '查看主持稿' : '查看预览'}<ArrowRight />
+                    </button>
+                  </>
+                ) : step === 2 && !prepared ? (
+                  <button className="primary" onClick={() => go(draft || !dirty ? 1 : 0)}>
+                    <ChevronLeft />{draft ? '确认主持台词' : dirty ? '编辑题单' : '前往主持台词'}
+                  </button>
+                ) : step === 1 && !draft && dirty ? (
+                  <button className="primary" onClick={() => go(0)}><ChevronLeft />编辑题单</button>
+                ) : step === 0 || (!draft && step === 1) ? (
                   <>
                     <button className="secondary" onClick={() => generate(true)}>
                       <FileText />
@@ -1190,7 +1278,9 @@ function Workbench({ initial }: { initial: Config }) {
                       <ChevronLeft />
                       上一步
                     </button>
-                    {step === 1 ? (
+                    {step === 1 && prepared ? (
+                      <button className="primary" onClick={() => go(2)}>查看预览与导出<ArrowRight /></button>
+                    ) : step === 1 ? (
                       <button className="primary" disabled={!copy?.opening.trim() || !copy.closing.trim()} onClick={voice}>
                         <Volume2 />
                         合成配音并预览
@@ -1229,7 +1319,7 @@ function Workbench({ initial }: { initial: Config }) {
               <MonitorPlay />
               画面预览
             </h2>
-            {prepared ? (
+            {prepared && step === 2 ? (
               <span className="ratio">9 : 16</span>
             ) : (
               <div className="switch">
@@ -1246,7 +1336,7 @@ function Workbench({ initial }: { initial: Config }) {
             )}
           </div>
           <div className="screen">
-            {prepared ? (
+            {prepared && step === 2 ? (
               <Player
                 ref={player}
                 component={Quiz}
@@ -1315,11 +1405,53 @@ function Workbench({ initial }: { initial: Config }) {
             )}
           </div>
           <div className="spec">
-            {prepared ? time(prepared.movie.frames) + '　·　' : '版式预览　·　'}
+            {prepared && step === 2 ? time(prepared.movie.frames) + '　·　' : '版式预览　·　'}
             预览 1080 × 1920　·　导出 {exportProfile.width} × {exportProfile.height}　·　30 fps
           </div>
         </aside>
       </main>
+      )}
+      {past && (
+        <dialog className="modal past-modal" aria-label="选用往期台词"
+          ref={el => { if (el && !el.open) el.showModal(); }}
+          onCancel={e => { e.preventDefault(); if (!busy) setPast(undefined); }}>
+          <div className="row">
+            <h2>选用往期台词</h2>
+            <button className="icon" aria-label="关闭" disabled={!!busy} onClick={() => setPast(undefined)}><X /></button>
+          </div>
+          <p>可跨期搭配开场和收尾。只替换主持台词，不调用模型或配音。</p>
+          <div className="past-list">
+            {!past.length && <p>暂无适合本期的往期台词。</p>}
+            {past.map(({ opening, closing, source }) => (
+              <article key={opening + '/' + closing}>
+                <div className="row">
+                  <small>{/^(read|dict)-\d+$/.test(source) ? '第 ' + num(source) + ' 期' : source}</small>
+                  <button className="plain" disabled={!!busy} onClick={() => {
+                    setPicked({ opening, closing }); setPastError('');
+                  }}>选整组</button>
+                </div>
+                {(['opening','closing'] as const).map(kind => {
+                  const text = kind === 'opening' ? opening : closing;
+                  return <button key={kind} disabled={!!busy} aria-pressed={picked[kind] === text}
+                    onClick={() => { setPicked({ ...picked, [kind]: text }); setPastError(''); }}>
+                    <span>{kind === 'opening' ? '开场' : '收尾'}</span>{text}
+                    {picked[kind] === text && <Check />}
+                  </button>;
+                })}
+              </article>
+            ))}
+          </div>
+          <div className="past-selection">
+            <div>开场　{picked.opening || '请选择开场'}</div>
+            <div>收尾　{picked.closing || '请选择收尾'}</div>
+            {pastError && <div role="alert" className="error">{pastError}</div>}
+          </div>
+          <footer>
+            <button className="plain" disabled={!!busy} onClick={() => setPast(undefined)}>取消</button>
+            <button className="primary" disabled={!!busy || !picked.opening || !picked.closing}
+              onClick={applyPast}>确认选用</button>
+          </footer>
+        </dialog>
       )}
       {history && (
         <div className="overlay">

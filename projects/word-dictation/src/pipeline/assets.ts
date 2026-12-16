@@ -192,6 +192,6 @@ export async function prepare(p: Project, assets: Assets) {
     issue: p.raw.id.match(/\d+$/)?.[0] ?? p.raw.id,
   };
   const propsFile = '.cache/' + key + '.json';
-  save(propsFile, { movie });
+  save(propsFile, { movie, materials, voice: assets.voice, image: assets.image, model: assets.script.model });
   return { movie, propsFile, materials, key };
 }

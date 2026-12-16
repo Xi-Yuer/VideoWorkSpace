@@ -106,21 +106,26 @@ export async function writeScript(
   p: Project,
   offline: boolean,
   reserve: (amount: number, key: string) => void,
+  editable = false,
 ) {
   const recent: string[][] = !offline && existsSync(historyFile) ? json(historyFile) : [];
   const script = localScript(p);
+  let familiar = false;
   const id = randomUUID();
   if (!offline) {
     const response = await requestJSON(messages(p, recent), maxTokens, scriptEstimate(p), id, reserve);
-    script.lines = parseLines(p, response.content, recent);
+    script.lines = parseLines(p, response.content, editable ? [] : recent);
+    familiar = script.lines.some(l => l.kind !== 'word' && recent.flat().some(old =>
+      similar(normalized(old), normalized(l.text))));
     script.model = response.model;
     script.usage = response.usage;
     const newLines = script.lines.filter((l) => l.kind !== 'word').map((l) => l.text);
-    save(historyFile, [...recent, newLines].slice(-30));
+    if (!newLines.every(text => recent.flat().includes(text)))
+      save(historyFile, [...recent, newLines].slice(-30));
   }
   const path = 'local/scripts/' + p.raw.id + '/' + id + '.json';
   save(path, script);
-  return { script, path };
+  return { script, path, familiar };
 }
 
 const lineInstruction = (kind: 'opening' | 'closing') =>
@@ -170,9 +175,10 @@ export async function rewriteLine(
     kind === 'opening'
       ? { opening: raw?.opening, closing: keep }
       : { opening: keep, closing: raw?.closing };
-  const lines = parseLines(p, JSON.stringify(merged), recent, kind === 'opening' ? 'closing' : 'opening');
+  const lines = parseLines(p, JSON.stringify(merged));
   const text = lines.find((l) => l.kind === kind)!.text;
-  save(historyFile, [...recent, [text]].slice(-30));
+  const familiar = recent.flat().some(old => similar(normalized(old), normalized(text)));
+  if (!recent.flat().includes(text)) save(historyFile, [...recent, [text]].slice(-30));
   const script: Script = {
     episode: p.raw.id,
     created: new Date().toISOString(),
@@ -182,7 +188,7 @@ export async function rewriteLine(
   };
   const path = 'local/scripts/' + p.raw.id + '/' + id + '.json';
   save(path, script);
-  return { script, path, text, kind };
+  return { script, path, text, kind, familiar };
 }
 
 export function estimateJSON(chat: { role: string; content: string }[], limit: number) {

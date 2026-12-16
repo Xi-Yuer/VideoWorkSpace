@@ -299,7 +299,7 @@ test('主持稿一次请求筛选多句，历史窗口一致，未选备选不�
     assert.deepEqual(saved.at(-1), [opening, closing]);
   }));
 
-test('全重复只留可用句，批处理拒绝空稿，重写保留手改内容且不再请求', () =>
+test('制作台允许复用重复句，批处理严格查重，单句重写只发一次请求', () =>
   isolated(async () => {
     const opening = '熟悉的字，落笔还认得吗？';
     const closing = '你刚才停在哪一笔？';
@@ -312,11 +312,14 @@ test('全重复只留可用句，批处理拒绝空稿，重写保留手改内�
     };
     await assert.rejects(writeScript(p, false, () => {}), /开场.*重复/);
     const draft = await writeScript(p, false, () => {}, true);
-    assert.equal(draft.script.lines[0].text, '');
+    assert.equal(draft.script.lines[0].text, opening);
+    assert.ok(draft.familiar);
     assert.equal(draft.script.lines.at(-1)?.text, closing);
-    assert.ok(!existsSync(draft.path));
+    assert.ok(existsSync(draft.path));
     const manual = '手写的感觉还在吗？';
-    await assert.rejects(rewriteLine(p, 'opening', manual, () => {}), /开场.*原稿已保留/);
+    const repeat = await rewriteLine(p, 'opening', manual, () => {});
+    assert.ok(repeat.familiar);
+    assert.equal(repeat.script.lines.at(-1)?.text, manual);
     const fresh = '闭上眼，第一笔往哪走？';
     content = JSON.stringify({ opening: [opening, manual, fresh] });
     const result = await rewriteLine(p, 'opening', manual, () => {});
@@ -325,7 +328,7 @@ test('全重复只留可用句，批处理拒绝空稿，重写保留手改内�
     assert.equal(calls, 4);
   }));
 
-test('制作台缺句可补写，过期稿件不发起付费请求', () =>
+test('制作台优先新句，过期稿件不发起付费请求', () =>
   isolated(async () => {
     const closing = '哪个字还想再试一次？';
     const opening = '写字的手，跟得上眼睛吗？';
@@ -338,7 +341,8 @@ test('制作台缺句可补写，过期稿件不发起付费请求', () =>
       return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
     };
     const d = await makeDraft('dict-001', false);
-    assert.equal(d.script.lines.at(-1)?.text, '');
+    assert.equal(d.script.lines.at(-1)?.text, closing);
+    assert.ok(d.familiar);
     await assert.rejects(rewriteCue('dict-002', 'closing', opening, d.token), /过期/);
     const result = await rewriteCue('dict-001', 'closing', opening, d.token);
     assert.equal(result.script.lines[0].text, opening);
