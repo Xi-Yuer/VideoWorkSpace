@@ -91,7 +91,7 @@ type Art = {
   price: number;
 };
 type Copy = { opening: string; closing: string };
-type Draft = { script: Script; token: string };
+type Draft = { script: Script; token: string; options?: Record<keyof Copy, string[]> };
 type Prepared = { preview: string; movie: Movie };
 const providers = [
   ['local', '本机预览'],
@@ -302,7 +302,7 @@ function Workbench({ initial }: { initial: Config }) {
     [themeId, setTheme] = useState(boot.theme);
   const [step, go] = useState(0),
     [modal, settings] = useState(false),
-    [catalog, showCatalog] = useState(false),
+    [view, setView] = useState<'home' | 'editor' | 'list'>('home'),
     [busy, setBusy] = useState(''),
     [error, fail] = useState(''),
     [note, info] = useState('');
@@ -349,12 +349,20 @@ function Workbench({ initial }: { initial: Config }) {
     setArt(board);
     setPrompt(board.prompt);
   }
+  const hasChanges = view !== 'home' && (dirty || (art && prompt !== art.prompt) ||
+    (copy && draft && (copy.opening !== draft.script.lines[0].text || copy.closing !== draft.script.lines.at(-1)?.text)));
   function switchTo(e: Episode) {
+    if (view === 'list' && e.id === episode.id) {
+      setView('editor');
+      window.scrollTo(0, 0);
+      return;
+    }
     if (
-      (dirty || (art && prompt !== art.prompt)) &&
-      !confirm('切换会放弃未保存的词单和配图提示词，继续吗？')
+      hasChanges && !confirm('切换会放弃未保存的修改，继续吗？')
     )
       return;
+    setView('editor');
+    window.scrollTo(0, 0);
     clear();
     go(0);
     setEpisode(e);
@@ -385,60 +393,28 @@ function Workbench({ initial }: { initial: Config }) {
     };
     switchTo(next);
   }
-  function applyState(next: Config, prefer?: string) {
-    setData(next);
-    const pick =
-      next.episodes.find((e) => e.id === (prefer || episode.id)) ?? next.episodes[0];
-    if (!pick) {
-      switchTo(blankEpisode(themeId));
-      return;
-    }
-    if (pick.id !== episode.id || fresh) {
-      clear();
-      go(0);
-      setEpisode(pick);
-      setWords(pick.words);
-      setMeanings(pick.meanings);
-      setEntries(pick.entries);
-      setFocuses(pick.focuses);
-      setSelection(undefined);
-      toggleAnswer(false);
-      setArt(undefined);
-      setPrompt('');
-      setTheme(pick.theme);
-      selectWord(0);
-      void loadArt(pick.id, pick.theme).catch((err) => fail((err as Error).message));
-      return;
-    }
-    setEpisode(pick);
-    setWords(pick.words);
-    setMeanings(pick.meanings);
-    setEntries(pick.entries);
-    setFocuses(pick.focuses);
-    setTheme(pick.theme);
-  }
   function archiveCurrent(id: string) {
+    if (id === episode.id && hasChanges) return fail('请先返回该期保存修改，再归档。');
     if (!confirm('归档后不可删除或改词单，期号将锁定。确认归档第 ' + num(id) + ' 期？')) return;
     task('归档中', async () => {
-      applyState(await api<Config>('episode', { action: 'archive', id }), id);
+      const next = await api<Config>('episode', { action: 'archive', id });
+      setData(next);
+      if (id === episode.id) setView('home');
       info('第 ' + num(id) + ' 期已归档');
-      showCatalog(false);
     });
   }
   function removeEpisode(id: string) {
+    if (hasChanges && !confirm('删除会重新编号，当前未保存的修改将丢失，继续吗？')) return;
     if (!confirm('删除第 ' + num(id) + ' 期后，未归档期会重新编号。成片目录保留。继续？')) return;
     task('删除并重编号', async () => {
       const next = await api<Config>('episode', { action: 'delete', id });
       clear();
       go(0);
-      applyState(next);
+      setData(next);
+      setView('home');
       info('已删除，未归档期已重新计数');
-      showCatalog(false);
     });
   }
-  useEffect(() => {
-    void loadArt(episode.id, themeId).catch((err) => fail((err as Error).message));
-  }, []);
   useEffect(() => {
     let stop = false;
     async function poll() {
@@ -551,22 +527,22 @@ function Workbench({ initial }: { initial: Config }) {
   }
   function rewriteCue(kind: 'opening' | 'closing') {
     if (!modelReady) return settings(true);
-    if (!copy) return;
+    if (!copy || !draft) return;
     const keep = kind === 'opening' ? copy.closing : copy.opening;
     task(kind === 'opening' ? '正在重写开场' : '正在重写收尾', async () => {
-      const r = await api<{ text: string; kind: 'opening' | 'closing' }>('rewrite-cue', {
+      const r = await api<{ text: string; options: string[]; script: Script }>('rewrite-cue', {
         id: episode.id,
         kind,
         keep,
-        token: draft?.token,
+        token: draft.token,
+        current: copy[kind],
       });
-      editCopy(
-        kind === 'opening'
-          ? { opening: r.text, closing: copy.closing }
-          : { opening: copy.opening, closing: r.text },
-      );
-      ready(undefined);
-      info(kind === 'opening' ? '开场已重写，请预览确认。' : '收尾已重写，请预览确认。');
+      const options = draft.options ?? { opening: [], closing: [] };
+      setDraft({ ...draft, script: r.script, options: {
+        ...options, [kind]: [...new Set([...r.options, copy[kind]].filter(Boolean))],
+      } });
+      editCopy({ ...copy, [kind]: r.text });
+      info(kind === 'opening' ? '已换开场，收尾保持不变。' : '已换收尾，开场保持不变。');
       setData(await api<Config>('state'));
     });
   }
@@ -630,15 +606,25 @@ function Workbench({ initial }: { initial: Config }) {
       return;
     }
     task(demo ? '载入示例稿' : 'DeepSeek 正在写稿', async () => {
-      await save();
+      if (!lockedEpisode) await save();
       const d = await api<Draft>('draft', { id: episode.id, demo });
       const lines = d.script.lines;
-      edit({ opening: lines[0].text, closing: lines.at(-1)!.text });
+      const next = { opening: lines[0].text, closing: lines.at(-1)!.text };
+      const missing = (['opening', 'closing'] as const).filter(kind => !next[kind]);
+      if (copy && !demo && d.options) {
+        for (const kind of ['opening', 'closing'] as const) {
+          if (!next[kind]) next[kind] = copy[kind];
+          if (copy[kind] && !d.options[kind].includes(copy[kind])) d.options[kind].push(copy[kind]);
+        }
+      }
+      edit(next);
       setDraft(d);
       ready(undefined);
       output('');
       go(1);
-      info('');
+      document.querySelector('.panel')?.scrollIntoView({ block: 'start' });
+      info(missing.length ? missing.map(k => k === 'opening' ? '开场' : '收尾').join('、') +
+        '没有通过查重或格式检查的新句。' + (copy ? '已保留原句。' : '请补写或单独生成。') : '');
     });
   }
   function voice() {
@@ -651,6 +637,7 @@ function Workbench({ initial }: { initial: Config }) {
   }
   function editCopy(newCopy: Copy) {
     edit(newCopy);
+    info('');
     ready(undefined);
     output('');
     fail('');
@@ -668,64 +655,49 @@ function Workbench({ initial }: { initial: Config }) {
     !fresh && episode.words[i] === words[i] ? episode.pinyin[i] : pinyin(words[i] || '');
   const current = py(focus)?.split(' ') ?? [];
   const cues = prepared?.movie.cues ?? [];
+  function hostField(kind: keyof Copy) {
+    if (!copy || !draft) return null;
+    const label = kind === 'opening' ? '开场' : '收尾';
+    const limit = kind === 'opening' ? openingLimit : closingLimit;
+    const choices = draft.options?.[kind] ?? [];
+    const value = copy[kind];
+    const alternatives = choices.filter(text => text !== value);
+    const id = 'host-' + kind;
+    return (
+      <section className="host-field">
+        <div className="row">
+          <label htmlFor={id}>{label} <small>{[...value].length} / {limit}</small></label>
+          <button type="button" className="plain" onClick={() => rewriteCue(kind)}>
+            <RefreshCcw />{busy.endsWith('重写' + label) ? '生成中…' : 'AI 重写' + label}
+          </button>
+        </div>
+        <textarea id={id} rows={2} value={value} maxLength={limit}
+          placeholder={'填写' + label + '，或点上方 AI 重写'}
+          onChange={e => editCopy({ ...copy, [kind]: e.target.value })} />
+        {alternatives.length > 0 && (
+          <details>
+            <summary>备选{label} · {alternatives.length} 句</summary>
+            {alternatives.map(text => (
+              <button type="button" key={text} onClick={() => {
+                const options = draft.options!;
+                if (value && !choices.includes(value)) {
+                  setDraft({ ...draft, options: { ...options, [kind]: [...choices, value] } });
+                }
+                editCopy({ ...copy, [kind]: text });
+              }}>{text}<span>选用</span></button>
+            ))}
+          </details>
+        )}
+      </section>
+    );
+  }
   const draftFields = copy && (
     <>
-      <label className="line">
-        <span>开场</span>
-        <textarea
-          rows={2}
-          value={copy.opening}
-          maxLength={openingLimit}
-          onChange={(e) => editCopy({ ...copy, opening: e.target.value })}
-        />
-        <small>
-          {copy.opening.length}/{openingLimit}
-        </small>
-        <button
-          type="button"
-          className="plain cue-retry"
-          disabled={!!busy || !modelReady}
-          title="只重写开场"
-          onClick={() => rewriteCue('opening')}
-        >
-          <RefreshCcw size={14} />
-          换开场
-        </button>
-      </label>
-      {words.map((word, i) => {
-        return (
-          <React.Fragment key={i}>
-            <div className="spoken">
-              <b>{pad(i + 1)}</b>
-              <Volume2 />
-              {word}
-              <span>{py(i)}</span>
-            </div>
-          </React.Fragment>
-        );
-      })}
-      <label className="line">
-        <span>收尾</span>
-        <textarea
-          rows={3}
-          value={copy.closing}
-          maxLength={closingLimit}
-          onChange={(e) => editCopy({ ...copy, closing: e.target.value })}
-        />
-        <small>
-          {copy.closing.length}/{closingLimit}
-        </small>
-        <button
-          type="button"
-          className="plain cue-retry"
-          disabled={!!busy || !modelReady}
-          title="只重写收尾"
-          onClick={() => rewriteCue('closing')}
-        >
-          <RefreshCcw size={14} />
-          换收尾
-        </button>
-      </label>
+      {hostField('opening')}
+      <div className="spoken-words">
+        {words.map((word, i) => <span key={i}>{word}<small>{py(i)}</small></span>)}
+      </div>
+      {hostField('closing')}
     </>
   );
   return (
@@ -744,6 +716,54 @@ function Workbench({ initial }: { initial: Config }) {
           </button>
         </div>
       </header>
+      {view !== 'editor' ? (
+        <main className="episode-home">
+          <div className="row">
+            <h1>期列表 <small>共 {data.episodes.length} 期</small></h1>
+            <button className="primary" disabled={!!busy} onClick={newEp}>
+              <Plus />{view === 'list' && fresh ? '继续新一期' : '新建一期'}
+            </button>
+          </div>
+          {busy && <div className="busy" role="status">{busy}…</div>}
+          {error && <div className="error" role="alert">{error}</div>}
+          {note && <div className="note" role="status">{note}</div>}
+          <ul className="episode-list">
+            {[...data.episodes].reverse().map((ep) => (
+              <li key={ep.id} className={view === 'list' && ep.id === episode.id ? 'on' : ''}>
+                <button
+                  type="button"
+                  className="episode-main"
+                  disabled={!!busy}
+                  onClick={() => switchTo(ep)}
+                >
+                  <b>第 {num(ep.id)} 期</b>
+                  <span className={'status ' + ep.review}>{reviewLabel[ep.review]}</span>
+                  <em>{ep.words.filter(Boolean).join('、') || '（空词单）'}</em>
+                </button>
+                {ep.review !== 'archived' && (
+                  <div className="episode-actions">
+                    <button type="button" className="plain" disabled={!!busy} onClick={() => archiveCurrent(ep.id)}>
+                      <Archive />
+                      归档
+                    </button>
+                    <button
+                      type="button"
+                      className="plain danger"
+                      disabled={!!busy}
+                      title="删除并重编号"
+                      onClick={() => removeEpisode(ep.id)}
+                    >
+                      <Trash2 />
+                      删除
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!data.episodes.length && <p>还没有期，先新建一期。</p>}
+        </main>
+      ) : (
       <main>
         <section className="editor">
           <div className="row toolbar">
@@ -770,7 +790,12 @@ function Workbench({ initial }: { initial: Config }) {
               </select>
             </div>
             <div className="tools">
-              <button className="small" disabled={!!busy} onClick={() => showCatalog(true)}>
+              <button className="small" disabled={!!busy} onClick={() => {
+                setView('list');
+                fail('');
+                info('');
+                window.scrollTo(0, 0);
+              }}>
                 <List />
                 期列表
               </button>
@@ -1071,10 +1096,10 @@ function Workbench({ initial }: { initial: Config }) {
                     <h2>{demo ? '示例主持稿' : '主持稿'}</h2>
                     <button className="plain" onClick={() => generate(false)}>
                       <RefreshCcw />
-                      重新生成
+                      AI 重写整稿
                     </button>
                   </div>
-                  <p>可修改开场和收尾。中间五题各读一遍，不插入旁白。</p>
+                  <p>可直接编辑或免费切换备选。每次 AI 重写会请求一次模型。</p>
                   <div className="script">{draftFields}</div>
                 </>
               ) : (
@@ -1129,7 +1154,7 @@ function Workbench({ initial }: { initial: Config }) {
                   {error}
                 </div>
               )}
-              {note && <div className="note">{note}</div>}
+              {note && <div className="note" role="status">{note}</div>}
               {!busy && production && (
                 <div className="note">
                   后台正在「{production.label}」，新的导出/合成会自动排队，保存与选图可照常操作。
@@ -1137,7 +1162,7 @@ function Workbench({ initial }: { initial: Config }) {
               )}
               <footer>
                 {busy ? (
-                  <div className="busy">
+                  <div className="busy" role="status">
                     <LoaderCircle className="spin" />
                     {busy}…
                   </div>
@@ -1166,7 +1191,7 @@ function Workbench({ initial }: { initial: Config }) {
                       上一步
                     </button>
                     {step === 1 ? (
-                      <button className="primary" onClick={voice}>
+                      <button className="primary" disabled={!copy?.opening.trim() || !copy.closing.trim()} onClick={voice}>
                         <Volume2 />
                         合成配音并预览
                       </button>
@@ -1295,6 +1320,7 @@ function Workbench({ initial }: { initial: Config }) {
           </div>
         </aside>
       </main>
+      )}
       {history && (
         <div className="overlay">
           <section className="modal catalog" role="dialog" aria-modal="true" aria-label="选词记录">
@@ -1335,70 +1361,6 @@ function Workbench({ initial }: { initial: Config }) {
             fail('');
           }}
         />
-      )}
-      {catalog && (
-        <div
-          className="overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) showCatalog(false);
-          }}
-        >
-          <div className="modal catalog">
-            <div className="row">
-              <h2>
-                <List />
-                期列表
-              </h2>
-              <button type="button" className="icon" onClick={() => showCatalog(false)} aria-label="关闭">
-                <X />
-              </button>
-            </div>
-            <p>未归档期可删除，删除后自动重编号；归档后锁定期号，避免顺序错乱。</p>
-            <ul className="episode-list">
-              {data.episodes.map((ep) => (
-                <li key={ep.id} className={ep.id === episode.id ? 'on' : ''}>
-                  <button
-                    type="button"
-                    className="episode-main"
-                    disabled={!!busy}
-                    onClick={() => {
-                      switchTo(ep);
-                      showCatalog(false);
-                    }}
-                  >
-                    <b>第 {num(ep.id)} 期</b>
-                    <span className={'status ' + ep.review}>{reviewLabel[ep.review]}</span>
-                    <em>{ep.words.filter(Boolean).join('、') || '（空词单）'}</em>
-                  </button>
-                  <div className="episode-actions">
-                    {ep.review !== 'archived' && (
-                      <button
-                        type="button"
-                        className="plain"
-                        disabled={!!busy}
-                        onClick={() => archiveCurrent(ep.id)}
-                      >
-                        <Archive />
-                        归档
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="plain danger"
-                      disabled={!!busy || ep.review === 'archived'}
-                      title={ep.review === 'archived' ? '已归档不可删除' : '删除并重编号'}
-                      onClick={() => removeEpisode(ep.id)}
-                    >
-                      <Trash2 />
-                      删除
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {!data.episodes.length && <p>还没有期，先新建一期。</p>}
-          </div>
-        </div>
       )}
     </>
   );

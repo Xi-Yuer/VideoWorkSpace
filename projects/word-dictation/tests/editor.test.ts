@@ -4,11 +4,11 @@ import { writeFileSync, cpSync, mkdtempSync, rmSync, symlinkSync, existsSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load, json, save, validate, validMeaning } from '../src/pipeline/content';
-import { parseLines, writeScript } from '../src/providers/deepseek';
+import { parseLines, writeScript, rewriteLine } from '../src/providers/deepseek';
 import { shuffled, parseVocabulary, replaceOneWord, vocabulary } from '../src/providers/vocabulary';
 import { timeline } from '../src/timeline';
 import { generateArt, loadArt, artPublic, deleteArt, selectedArt } from '../src/pipeline/art';
-import { saveEpisode } from '../src/web/session';
+import { draft as makeDraft, rewriteCue, saveEpisode } from '../src/web/session';
 import { planAssets, quote } from '../src/pipeline/assets';
 
 const p = load('dict-001');
@@ -77,7 +77,10 @@ async function isolated(run: () => Promise<void>) {
   const env = { ...process.env },
     original = globalThis.fetch;
   try {
-    cpSync('content', join(dir, 'content'), { recursive: true });
+    // New workbench episodes must not consume the vocabulary reserved for these fixtures.
+    cpSync('content/vocabulary', join(dir, 'content/vocabulary'), { recursive: true });
+    cpSync('content/episodes/dict-001.json', join(dir, 'content/episodes/dict-001.json'));
+    cpSync('content/episodes/dict-002.json', join(dir, 'content/episodes/dict-002.json'));
     for (const s of ['themes', 'node_modules']) symlinkSync(join(cwd, s), join(dir, s), 'dir');
     process.chdir(dir);
     writeFileSync('.env', 'DEEPSEEK_API_KEY=mock\nBUDGET_CNY=1\nDEEPSEEK_MODEL=deepseek-flash\n');
@@ -268,4 +271,77 @@ test('换词保存后每个词保留自己的来源，超过一百二十条的�
     content = raw;
     await assert.rejects(vocabulary(), /不足五词/);
     assert.ok(previous.every(i => exclude.includes(i.word)));
+  }));
+
+test('主持稿一次请求筛选多句，历史窗口一致，未选备选不占历史', () =>
+  isolated(async () => {
+    const old = '纸笔准备好了吗？';
+    const history = [[old], ...Array.from({ length: 29 }, () => ['上一期台词。'])];
+    save('local/host-history.json', history);
+    let calls = 0;
+    const opening = '眼睛认得，手还记得吗？';
+    const closing = '哪一笔让你停了最久？';
+    globalThis.fetch = async (_, init) => {
+      calls++;
+      const input = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
+      assert.deepEqual(input.recent, history);
+      const content = JSON.stringify({
+        opening: ['纸笔准备好了吗！', p.questions[0].word + '怎么写？', opening],
+        closing: [opening, closing, '写对了几组？'],
+      });
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+    };
+    const result = await writeScript(p, false, () => {});
+    assert.equal(calls, 1);
+    assert.deepEqual(result.options, { opening: [opening], closing: [closing, '写对了几组？'] });
+    const saved = json('local/host-history.json');
+    assert.equal(saved.length, 30);
+    assert.deepEqual(saved.at(-1), [opening, closing]);
+  }));
+
+test('全重复只留可用句，批处理拒绝空稿，重写保留手改内容且不再请求', () =>
+  isolated(async () => {
+    const opening = '熟悉的字，落笔还认得吗？';
+    const closing = '你刚才停在哪一笔？';
+    save('local/host-history.json', [[opening]]);
+    let content = JSON.stringify({ opening: [opening], closing: [closing] });
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+    };
+    await assert.rejects(writeScript(p, false, () => {}), /开场.*重复/);
+    const draft = await writeScript(p, false, () => {}, true);
+    assert.equal(draft.script.lines[0].text, '');
+    assert.equal(draft.script.lines.at(-1)?.text, closing);
+    assert.ok(!existsSync(draft.path));
+    const manual = '手写的感觉还在吗？';
+    await assert.rejects(rewriteLine(p, 'opening', manual, () => {}), /开场.*原稿已保留/);
+    const fresh = '闭上眼，第一笔往哪走？';
+    content = JSON.stringify({ opening: [opening, manual, fresh] });
+    const result = await rewriteLine(p, 'opening', manual, () => {});
+    assert.deepEqual(result.options, [fresh]);
+    assert.equal(result.script.lines.at(-1)?.text, manual);
+    assert.equal(calls, 4);
+  }));
+
+test('制作台缺句可补写，过期稿件不发起付费请求', () =>
+  isolated(async () => {
+    const closing = '哪个字还想再试一次？';
+    const opening = '写字的手，跟得上眼睛吗？';
+    save('local/host-history.json', [[closing]]);
+    let count = 0;
+    globalThis.fetch = async () => {
+      const content = JSON.stringify(++count === 1
+        ? { opening: [opening], closing: [closing] }
+        : { closing: [closing, '最后一笔，你写对了吗？'] });
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+    };
+    const d = await makeDraft('dict-001', false);
+    assert.equal(d.script.lines.at(-1)?.text, '');
+    await assert.rejects(rewriteCue('dict-002', 'closing', opening, d.token), /过期/);
+    const result = await rewriteCue('dict-001', 'closing', opening, d.token);
+    assert.equal(result.script.lines[0].text, opening);
+    assert.equal(result.text, '最后一笔，你写对了吗？');
+    assert.equal(count, 2);
   }));

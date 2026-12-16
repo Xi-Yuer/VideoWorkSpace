@@ -31,7 +31,7 @@ import {
   rewriteLine,
   parseLines,
   scriptEstimate,
-  lineEstimate,
+  rememberHost,
   type Script,
 } from '../providers/deepseek';
 import {
@@ -409,18 +409,17 @@ export async function rewriteCue(
   id: string,
   kind: 'opening' | 'closing',
   keep: string,
-  token?: string,
+  token: string,
+  current = '',
 ) {
   refresh();
   const p = load(id);
-  budget(lineEstimate(kind));
-  const result = await rewriteLine(p, kind, keep, reserve);
-  if (token && drafts.has(token)) {
-    const draft = drafts.get(token)!;
-    draft.script = result.script;
-    drafts.set(token, draft);
-  }
-  return { token, text: result.text, kind, script: result.script };
+  const draft = drafts.get(token);
+  if (!draft || draft.id !== id || draft.stamp !== hash(JSON.stringify(p.raw)))
+    throw Error('稿件已过期或题单有变，请重新生成主持稿');
+  const result = await rewriteLine(p, kind, keep, reserve, current);
+  if (draft.script.model !== 'demo') draft.script = result.script;
+  return { text: result.text, options: result.options, script: draft.script };
 }
 export function artBoard(id: string, theme: string) {
   refresh();
@@ -467,6 +466,7 @@ export async function draft(id: string, demo: boolean) {
   refresh();
   const p = load(id);
   let script: Script;
+  let options;
   if (demo) {
     const sample = {
       opening: '别划。这几个字，手写你未必扛得住。',
@@ -482,11 +482,10 @@ export async function draft(id: string, demo: boolean) {
       lines: parseLines(p, JSON.stringify(sample)),
     };
   } else {
-    budget(scriptEstimate(p));
-    script = (await writeScript(p, false, reserve)).script;
+    ({ script, options } = await writeScript(p, false, reserve, true));
   }
   const token = remember(drafts, { id, script, stamp: hash(JSON.stringify(p.raw)) });
-  return { token, script };
+  return { token, script, options };
 }
 export async function preview(token: string, copy: unknown) {
   refresh();
@@ -506,6 +505,7 @@ export async function preview(token: string, copy: unknown) {
   const a = planAssets(p, script.model === 'demo', script, chosen);
   const estimate = quote(a.files);
   const data = await prepare(p, a);
+  if (script.model !== 'demo') rememberHost(script.lines.filter(l => l.kind !== 'word').map(l => l.text));
   const preview = remember(previews, { p, a, data });
   return { preview, movie: data.movie, estimate, scriptPath };
 }

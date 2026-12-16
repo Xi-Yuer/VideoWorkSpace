@@ -154,7 +154,7 @@ async function dispatch(path: string, b: any) {
     case '/api/replace-word':
       return locked(() => replaceWord(b.exclude, b.topic), '换词');
     case '/api/rewrite-cue':
-      return locked(() => rewriteCue(b.id, b.kind, b.keep, b.token), '重写台词');
+      return locked(() => rewriteCue(b.id, b.kind, b.keep, b.token, b.current), '重写台词');
     case '/api/draft':
       return locked(() => draft(b.id, b.demo === true), '写稿');
     case '/api/preview':

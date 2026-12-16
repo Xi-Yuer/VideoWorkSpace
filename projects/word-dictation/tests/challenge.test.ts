@@ -1,13 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, validate, batchIds, validId } from '../src/pipeline/content';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { load, validate, batchIds, validId, save } from '../src/pipeline/content';
 import { timeline } from '../src/timeline';
 import { planAssets, quote, budget } from '../src/pipeline/assets';
 import { generate, speechStream } from '../src/providers/cloud';
 
 const p = load('dict-001');
 test('两期 10 词均有完整轨迹且不重题', () => {
-  const words = batchIds('pilot').flatMap((id) => load(id).questions);
+  const cwd = process.cwd();
+  const dir = mkdtempSync(join(tmpdir(), 'dict-batch-'));
+  let ids: string[];
+  try {
+    process.chdir(dir);
+    save('content/batches/pilot.json', { batch_id: 'pilot', episodes: ['dict-001', 'dict-002'] });
+    ids = batchIds('pilot');
+    save('content/batches/pilot.json', { batch_id: 'pilot', episodes: [] });
+    assert.throws(() => batchIds('pilot'), /批次格式/);
+  } finally {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const words = ids.flatMap((id) => load(id).questions);
   assert.equal(new Set(words.map((q) => q.word)).size, 10);
   for (const q of words)
     for (const glyph of q.glyphs) {
@@ -15,7 +31,7 @@ test('两期 10 词均有完整轨迹且不重题', () => {
       assert.ok(glyph.medians.every((points) => points.length >= 2));
     }
   assert.equal(validId('../dict-001'), false);
-  assert.throws(() => load('dict-001', undefined, true), /核对/);
+  assert.throws(() => validate({ ...p.raw, review: 'draft' }, p.raw.id, true), /核对/);
 });
 test('输入保护，缺字、数量、重复词、来源、拼音', () => {
   const bad = structuredClone(p.raw);

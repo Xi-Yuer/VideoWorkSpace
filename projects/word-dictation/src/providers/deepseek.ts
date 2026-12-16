@@ -8,6 +8,9 @@ export type { Script } from '../script';
 export { openingLimit, closingLimit } from '../script';
 
 const historyFile = 'local/host-history.json';
+const history = (): string[][] => existsSync(historyFile) ? json(historyFile).slice(-30) : [];
+type Kind = 'opening' | 'closing';
+const variants = '每个要求的字段都是含三句独立候选的字符串数组。每句都要完整可用，三句换用不同的切入点、句式和结尾。避开 recent 里的每一句，不做同义替换。';
 const rates = {
   'deepseek-flash': [2, 8],
   'deepseek-v4-pro': [9, 27],
@@ -37,16 +40,13 @@ function messages(p: Project, recent: string[][]) {
     focus: (focus ?? vocab.find((v) => v.word === word)?.focus ?? '').slice(0, 36),
   }));
   return [
-    { role: 'system', content: instruction },
-    { role: 'user', content: JSON.stringify({ words, recent: recent.slice(-5) }) },
+    { role: 'system', content: instruction + variants },
+    { role: 'user', content: JSON.stringify({ words, recent }) },
   ];
 }
 
-// Reserve peak non-cached rates. The extra history and chat envelope are bounded.
 export function scriptEstimate(p: Project) {
-  const [input, output] = rates[deepseekModel()];
-  const inputLimit = Buffer.byteLength(JSON.stringify(messages(p, []))) + 2400;
-  return (inputLimit * input + maxTokens * output) / 1e6;
+  return estimateJSON(messages(p, history()), maxTokens);
 }
 
 const normalized = (s: string) => s.replace(/[^\p{Script=Han}]/gu, '');
@@ -60,38 +60,64 @@ function similar(a: string, b: string) {
   return 2 * common / (left.size + right.size) >= 0.75;
 }
 
-export function parseLines(p: Project, content: string, recent: string[][] = [], kept?: 'opening' | 'closing'): Line[] {
-  let raw;
+function readHost(content: string) {
   try {
-    raw = JSON.parse(content);
+    const raw = JSON.parse(content);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
   } catch {
-    throw Error('DeepSeek 未返回有效的 JSON 主持稿');
+    // Report malformed responses without logging the model output.
   }
-  if (!raw || Object.keys(raw).length !== 2 || !('opening' in raw) || !('closing' in raw))
+  throw Error('DeepSeek 未返回有效的 JSON 主持稿');
+}
+
+const labels = { opening: '开场', closing: '收尾' };
+function validateLine(p: Project, kind: Kind, text: unknown, used: string[]): string {
+  const limit = kind === 'opening' ? openingLimit : closingLimit;
+  const label = labels[kind];
+  if (typeof text !== 'string' || [...text].length > limit || normalized(text).length < 3 ||
+      !/^[\p{Script=Han}，。！？、…“”‘’]+$/u.test(text))
+    throw Error(label + '需至少三个汉字，含中文标点最多 ' + limit + ' 字');
+  const key = normalized(text);
+  if (kind === 'opening' && p.questions.some(q => key.includes(q.word))) throw Error('开场提前泄露答案');
+  if (used.some(old => similar(normalized(old), key))) throw Error(label + '与近期台词重复');
+  return text;
+}
+
+function assemble(p: Project, opening: string, closing: string): Line[] {
+  return [
+    { kind: 'opening', text: opening },
+    ...localScript(p).lines,
+    { kind: 'closing', text: closing },
+  ];
+}
+
+export function parseLines(p: Project, content: string, recent: string[][] = [], kept?: Kind): Line[] {
+  const raw = readHost(content);
+  if (Object.keys(raw).length !== 2 || !('opening' in raw) || !('closing' in raw))
     throw Error('主持稿只允许开场和收尾');
-  const used = recent.flat().map(normalized);
-  function check(text: unknown, after: number, limit: number) {
-    if (
-      typeof text !== 'string' ||
-      [...text].length > limit ||
-      normalized(text).length < 3 ||
-      !/^[\p{Script=Han}，。！？、…“”‘’]+$/u.test(text)
-    )
-      throw Error('台词长度或格式不符合要求');
-    const key = normalized(text);
-    if (p.questions.slice(after).some((q) => key.includes(q.word))) throw Error('台词提前泄露答案');
-    const kind = after === 0 ? 'opening' : 'closing';
-    if (kind !== kept && used.some(old => similar(old, key))) throw Error('主持台词与近期内容重复');
-    return text;
+  const opening = validateLine(p, 'opening', raw.opening, kept === 'opening' ? [] : recent.flat());
+  const closing = validateLine(p, 'closing', raw.closing, kept === 'closing' ? [] : recent.flat());
+  if (similar(normalized(opening), normalized(closing))) throw Error('开场与收尾重复');
+  return assemble(p, opening, closing);
+}
+
+function candidates(p: Project, kind: Kind, value: unknown, excluded: string[]) {
+  const valid: string[] = [];
+  let reason = labels[kind] + '没有候选';
+  for (const item of Array.isArray(value) ? value : [value]) {
+    try {
+      valid.push(validateLine(p, kind, item, [...excluded, ...valid]));
+    } catch (error) {
+      reason = (error as Error).message;
+    }
   }
-  const lines: Line[] = [{ kind: 'opening', text: check(raw.opening, 0, openingLimit) }];
-  for (const [i, q] of p.questions.entries()) {
-    const question = i + 1;
-    lines.push({ kind: 'word', question, text: q.word + '。' });
-  }
-  lines.push({ kind: 'closing', text: check(raw.closing, p.questions.length, closingLimit) });
-  if (similar(normalized(raw.opening), normalized(raw.closing))) throw Error('开场与收尾重复');
-  return lines;
+  return { valid, reason };
+}
+
+export function rememberHost(texts: string[]) {
+  const recent = history();
+  const fresh = texts.filter(text => text && !recent.flat().includes(text));
+  if (fresh.length) save(historyFile, [...recent, fresh].slice(-30));
 }
 
 export function localScript(p: Project): Script {
@@ -107,36 +133,45 @@ export async function writeScript(
   p: Project,
   offline: boolean,
   reserve: (amount: number, key: string) => void,
+  editable = false,
 ) {
-  const recent: string[][] = !offline && existsSync(historyFile) ? json(historyFile) : [];
+  const recent = offline ? [] : history();
+  const options = { opening: [] as string[], closing: [] as string[] };
   const script = localScript(p);
   const id = randomUUID();
   if (!offline) {
-    const response = await requestJSON(messages(p, recent), maxTokens, scriptEstimate(p), id, reserve);
-    script.lines = parseLines(p, response.content, recent);
+    const chat = messages(p, recent);
+    const response = await requestJSON(chat, maxTokens, estimateJSON(chat, maxTokens), id, reserve);
+    const raw = readHost(response.content);
+    if (Object.keys(raw).some(key => key !== 'opening' && key !== 'closing'))
+      throw Error('主持稿只允许开场和收尾');
+    const openings = candidates(p, 'opening', raw.opening, recent.flat());
+    const closings = candidates(p, 'closing', raw.closing, recent.flat());
+    // Pick a compatible pair first so a conflicting backup never disqualifies the only usable line.
+    const compatible = (a: string, b: string) => !similar(normalized(a), normalized(b));
+    const first = openings.valid.find(a => closings.valid.some(b => compatible(a, b)));
+    options.opening = first ? [first, ...openings.valid.filter(a => a !== first)] : openings.valid;
+    options.closing = closings.valid.filter(b => !options.opening.length || compatible(options.opening[0], b));
+    options.opening = options.opening.filter(a => options.closing.every(b => compatible(a, b)));
+    if (!options.opening.length || !options.closing.length) {
+      const problem = !openings.valid.length ? openings.reason : !closings.valid.length ? closings.reason : '开场与收尾重复';
+      if (!editable) throw Error(problem + '，没有可用备选');
+    }
+    script.lines = assemble(p, options.opening[0] ?? '', options.closing[0] ?? '');
     script.model = response.model;
     script.usage = response.usage;
     const newLines = script.lines.filter((l) => l.kind !== 'word').map((l) => l.text);
-    save(historyFile, [...recent, newLines].slice(-30));
+    rememberHost(newLines);
   }
   const path = 'local/scripts/' + p.raw.id + '/' + id + '.json';
-  save(path, script);
-  return { script, path };
+  if (script.lines.every(line => line.text)) save(path, script);
+  return { script, path, options };
 }
 
 const lineInstruction = (kind: 'opening' | 'closing') =>
   kind === 'opening'
-    ? `你只重写竖屏短视频《提笔忘字挑战》的开场口播。要短、冲、有钩子，像当面拦一句。上限二十二字符。不要解释规则、报名、泄露答案或拼音偏旁。禁止套话连写。只输出 json：{"opening":"……"}`
-    : `你只重写竖屏短视频《提笔忘字挑战》的收尾口播。一两句点卡壳感或回味其中一题，不要写出答案词，不要喊关注点赞。上限三十六字符。只输出 json：{"closing":"……"}`;
-
-export function lineEstimate(kind: 'opening' | 'closing') {
-  const [input, output] = rates[deepseekModel()];
-  const chat = [
-    { role: 'system', content: lineInstruction(kind) },
-    { role: 'user', content: '{"words":[{"word":"示例"}],"keep":"旧句","recent":[]}' },
-  ];
-  return ((Buffer.byteLength(JSON.stringify(chat)) + 256) * input + 256 * output) / 1e6;
-}
+    ? `你只重写竖屏短视频《提笔忘字挑战》的开场口播。要短、冲、有钩子，像当面拦一句。上限二十二字符。不要解释规则、报名、泄露答案或拼音偏旁。禁止套话连写。只输出 json 字段 opening。`
+    : `你只重写竖屏短视频《提笔忘字挑战》的收尾口播。一两句点卡壳感或回味其中一题，不要写出答案词，不要喊关注点赞。上限三十六字符。只输出 json 字段 closing。`;
 
 /** Regenerate only opening or only closing; keep the other line as provided. */
 export async function rewriteLine(
@@ -144,36 +179,34 @@ export async function rewriteLine(
   kind: 'opening' | 'closing',
   keep: string,
   reserve: (amount: number, key: string) => void,
+  current = '',
 ) {
   if (kind !== 'opening' && kind !== 'closing') throw Error('只能重写开场或收尾');
+  if (typeof current !== 'string') throw Error('当前台词格式错误');
   if (typeof keep !== 'string') throw Error('请先有另一句台词');
-  const recent: string[][] = existsSync(historyFile) ? json(historyFile) : [];
+  const other = kind === 'opening' ? 'closing' : 'opening';
+  if (keep) validateLine(p, other, keep, []);
+  const recent = history();
   const chat = [
-    { role: 'system', content: lineInstruction(kind) },
+    { role: 'system', content: lineInstruction(kind) + variants + '只用汉字和中文标点。不要重复 keep 和 current。' },
     {
       role: 'user',
       content: JSON.stringify({
         words: p.questions.map((q, i) => ({ question: i + 1, word: q.word })),
         keep,
-        recent: recent.slice(-5),
+        current,
+        recent,
       }),
     },
   ];
   const id = randomUUID();
   const response = await requestJSON(chat, 256, estimateJSON(chat, 256), id, reserve);
-  let raw;
-  try {
-    raw = JSON.parse(response.content);
-  } catch {
-    throw Error('DeepSeek 未返回有效的 JSON 台词');
-  }
-  const merged =
-    kind === 'opening'
-      ? { opening: raw?.opening, closing: keep }
-      : { opening: keep, closing: raw?.closing };
-  const lines = parseLines(p, JSON.stringify(merged), recent, kind === 'opening' ? 'closing' : 'opening');
-  const text = lines.find((l) => l.kind === kind)!.text;
-  save(historyFile, [...recent, [text]].slice(-30));
+  const raw = readHost(response.content);
+  const { valid, reason } = candidates(p, kind, raw[kind], [...recent.flat(), keep, current]);
+  if (!valid.length) throw Error(reason + '，原稿已保留。可直接编辑或换用备选。');
+  const text = valid[0];
+  const lines = kind === 'opening' ? assemble(p, text, keep) : assemble(p, keep, text);
+  rememberHost([text]);
   const script: Script = {
     episode: p.raw.id,
     created: new Date().toISOString(),
@@ -182,8 +215,8 @@ export async function rewriteLine(
     lines,
   };
   const path = 'local/scripts/' + p.raw.id + '/' + id + '.json';
-  save(path, script);
-  return { script, path, text, kind };
+  if (keep) save(path, script);
+  return { script, path, text, kind, options: valid };
 }
 
 export function estimateJSON(chat: { role: string; content: string }[], limit: number) {
