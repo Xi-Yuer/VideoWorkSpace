@@ -81,6 +81,7 @@ type ArtItem = {
   created: string;
   url: string;
   episode: string;
+  project?: string;
 };
 type Art = {
   prompt: string;
@@ -1077,7 +1078,7 @@ function Workbench({ initial }: { initial: Config }) {
                         </button>
                       )}
                   </div>
-                  <p>封面取首题画面。选图即可复用，默认使用主题原图。</p>
+                  <p>工作区各栏目共用 AI 无字底图。选图即可复用，默认使用主题原图。</p>
                   <div className="art-grid">
                     <div className={'art-card' + (!selectedArt ? ' on' : '')}>
                       <button className="art-thumb" onClick={() => pickArt('')} aria-label="使用主题原图">
@@ -1112,7 +1113,7 @@ function Workbench({ initial }: { initial: Config }) {
                               </b>
                             )}
                             {reuse && (
-                              <small>{it.episode === 'library' ? '图库' : '第 ' + num(it.episode) + ' 期'}</small>
+                              <small>{it.project?.replace(/^\d+\./, '') ?? (it.episode === 'library' ? '图库' : '第 ' + num(it.episode) + ' 期')}</small>
                             )}
                           </button>
                           <div className="art-actions">

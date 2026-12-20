@@ -1,4 +1,3 @@
-import { drawFive } from '../question-mix';
 import React, { useState } from 'react';
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import type { Candidate } from '../providers/vocabulary';
@@ -11,23 +10,18 @@ export function Picker({
   close,
 }: {
   cost: number;
-  request: (topic: string, resume?: string) => Promise<Selection>;
+  request: (topic: string) => Promise<Selection>;
   apply: (s: Selection) => void;
   close: () => void;
 }) {
   const [topic, setTopic] = useState('');
-  const [batch, setBatch] = useState<Selection>();
-  const [choices, choose] = useState<Candidate[]>([]);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const resume = batch && batch.topic === topic && batch.items.length < 5 ? batch.id : undefined;
   async function generate() {
     wait(true);
     fail('');
     try {
-      const next = await request(topic, resume);
-      setBatch(next);
-      choose(resume ? choices.flatMap(old => next.items.filter(x => x.word === old.word && x.target === old.target)) : []);
+      apply(await request(topic));
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -47,7 +41,7 @@ export function Picker({
           </button>
         </div>
         <p>
-          DeepSeek 同时生成词语和完整词条，避开已采用的题目和当前题单，未采用的候选不记入历史。每次预留不超过 ¥{Math.ceil(cost * 1000) / 1000}。
+          按主题一次生成五道新题，已采用的字和词会发给模型避免重复。每次预留不超过 ¥{Math.ceil(cost * 1000) / 1000}。
         </p>
         <div className="tools row">
           {['双字词', '三字词', '四字成语'].map(label => (
@@ -75,12 +69,10 @@ export function Picker({
             {busy ? (
               <>
                 <LoaderCircle className="spin" />
-                选词中
+                生成中
               </>
-            ) : resume ? '保留并补题' : batch ? (
-              '换一批'
             ) : (
-              '生成候选词'
+              '生成五题'
             )}
           </button>
         </form>
@@ -88,62 +80,6 @@ export function Picker({
           <div className="error" role="alert">
             {error}
           </div>
-        )}
-        {batch && (
-          <>
-            <p role="status">{batch.summary} 当前有 {batch.items.length} 题可选。
-              {batch.items.length < 5 && '可保留合格题再补一批。'}
-            </p>
-            <div className="row">
-              <h3>按出题顺序选择五个词</h3>
-              <button
-                className="plain"
-                disabled={busy || batch.items.length < 5}
-                onClick={() => {
-                  const candidates = [...batch.items];
-                  for (let n = candidates.length; n > 1; n--) {
-                    const i = Math.floor(Math.random() * n);
-                    [candidates[n - 1], candidates[i]] = [candidates[i], candidates[n - 1]];
-                  }
-                  choose(drawFive(candidates).available);
-                }}
-              >
-                随机选五个
-              </button>
-            </div>
-            <div className="candidates">
-              {batch.items.map((c) => {
-                const pos = choices.indexOf(c);
-                return (
-                  <button
-                    key={c.word}
-                    className={pos >= 0 ? 'chosen' : ''}
-                    aria-pressed={pos >= 0}
-                    disabled={busy || (pos < 0 && choices.length === 5)}
-                    onClick={() => choose(pos >= 0 ? choices.filter((v) => v !== c) : [...choices, c])}
-                  >
-                    <b>{c.target} · {c.word}</b>
-                    <span>{c.pinyin}</span>
-                    <i>{pos >= 0 ? pos + 1 : '+'}</i>
-                    <small>
-                      {c.entry.pos} · {c.meaning}
-                    </small>
-                    <small>{c.focus}</small>
-                  </button>
-                );
-              })}
-            </div>
-            <footer>
-              <div>{choices.map((c) => c.word).join('、') || '尚未选择'}</div>
-              <button
-                className="primary"
-                disabled={busy || choices.length !== 5}
-                onClick={() => apply({ ...batch, items: choices })}
-              >
-                使用词单 {choices.length}/5
-              </button>
-            </footer>
-          </>
         )}
       </section>
     </div>

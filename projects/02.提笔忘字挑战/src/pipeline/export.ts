@@ -16,6 +16,8 @@ export async function render(movie: Movie, out: string, still?: number, quality:
     scale: profiles[quality].scale,
     serveUrl: bundleUrl,
     browserExecutable,
+    // Software rasterization alone can still leave blank tiles in the GPU compositor.
+    chromiumOptions: { flags: { 'disable-gpu': true, 'disable-gpu-compositing': true } },
     inputProps: { movie },
   };
   const composition = await selectComposition({ ...options, id: 'Challenge' });
@@ -32,7 +34,8 @@ export async function render(movie: Movie, out: string, still?: number, quality:
     pixelFormat: 'yuv420p',
     audioCodec: 'aac',
     colorSpace: 'bt709',
-    concurrency: quality === '4k' ? 2 : 4,
+    // Capture on one tab: switching capture surfaces can corrupt frames at either resolution.
+    concurrency: 1,
     crf: 13,
     x264Preset: 'fast',
     imageFormat: 'png',

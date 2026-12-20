@@ -406,9 +406,9 @@ export async function previewVoice(speaker?: string) {
     audio: 'data:' + mime + ';base64,' + buf.toString('base64'),
   };
 }
-export async function suggest(topic: string, words?: string[], exclude?: string[], resume?: string) {
+export async function suggest(topic: string, words?: string[], exclude?: string[]) {
   refresh();
-  return vocabulary(topic, words, exclude, resume);
+  return vocabulary(topic, words, exclude);
 }
 export async function replaceWord(exclude?: string[], topic?: string) {
   refresh();

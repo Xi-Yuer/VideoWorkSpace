@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import {
   copyFileSync,
   readdirSync,
@@ -13,6 +15,7 @@ import {
 import { hash, json, read, save, validId } from './content';
 import { budget, reserve, type Assets } from './assets';
 import { generate, imageModel, type Source } from '../providers/cloud';
+import { envPath } from '../environment';
 
 export type ArtItem = {
   id: string;
@@ -23,6 +26,7 @@ export type ArtItem = {
   created: string;
   theme?: string;
   origin?: string;
+  project?: string;
 };
 export type ArtBoard = {
   theme: string;
@@ -35,6 +39,24 @@ const env = process.env;
 /** Global durable gallery; survives episode delete/renumber. */
 export const LIBRARY = 'library';
 const root = (id: string) => 'local/art/' + id;
+type ImageEntry = { episode: string; item: ArtItem; path: string };
+const workspaceGallery = 'workspace-gallery';
+const require = createRequire(import.meta.url);
+function sharedArt() {
+  const workspace = dirname(envPath());
+  const file = join(workspace, 'tools/shared-art.cjs');
+  if (workspace === resolve('.') || !existsSync(file)) return undefined;
+  return require(file) as {
+    list(): Omit<ImageEntry, 'episode'>[];
+    archived(file: string): string;
+    resolve(file: string): string;
+    remember(item: ArtItem, path: string): boolean;
+  };
+}
+function storedArtPath(id: string, file: string) {
+  const path = root(id) + '/' + file;
+  return existsSync(path) ? path : sharedArt()?.archived(file) ?? '';
+}
 
 function source(s = 'local'): Source {
   if (s === 'local' || s === 'bailian' || s === 'volcengine') return s;
@@ -67,7 +89,7 @@ export function loadArt(id: string, theme: string): ArtBoard {
         it &&
         /^[a-f0-9]{16}$/.test(it.id) &&
         it.file === it.id + '.png' &&
-        existsSync(root(id) + '/' + it.file),
+        storedArtPath(id, it.file),
     )
     .map((it) => ({ ...it, theme: it.theme ?? storedTheme }));
   const selected =
@@ -88,6 +110,7 @@ function persist(id: string, board: ArtBoard) {
 
 function rememberLibrary(item: ArtItem, pngPath: string) {
   if (!existsSync(pngPath)) return;
+  if (sharedArt()?.remember(item, pngPath)) return;
   mkdirSync(root(LIBRARY), { recursive: true });
   const dest = root(LIBRARY) + '/' + item.file;
   if (!existsSync(dest)) copyFileSync(pngPath, dest);
@@ -101,23 +124,27 @@ function rememberLibrary(item: ArtItem, pngPath: string) {
 export function salvageArt(id: string) {
   if (!validId(id) || id === LIBRARY || !existsSync(root(id))) return;
   for (const item of loadArt(id, 'dark-scroll').items) {
-    const png = root(id) + '/' + item.file;
+    const png = storedArtPath(id, item.file);
     if (existsSync(png)) rememberLibrary({ ...item, origin: item.origin ?? id }, png);
   }
 }
 function allImages() {
-  const list = new Map<string, { episode: string; item: ArtItem }>();
+  const list = new Map<string, ImageEntry>();
   if (existsSync('local/art'))
     for (const episode of readdirSync('local/art').filter(validId)) {
       for (const item of loadArt(episode, 'dark-scroll').items) {
         // Prefer the durable library copy when the same id appears in multiple places.
-        if (!list.has(item.id) || episode === LIBRARY) list.set(item.id, { episode, item });
+        if (!list.has(item.id) || episode === LIBRARY)
+          list.set(item.id, { episode, item, path: storedArtPath(episode, item.file) });
       }
     }
+  for (const entry of sharedArt()?.list() ?? [])
+    list.set(entry.item.id, { ...entry, episode: workspaceGallery });
   return [...list.values()].sort((a, b) => b.item.created.localeCompare(a.item.created));
 }
 function thumbnail(episode: string, it: ArtItem) {
-  return { ...it, episode, url: '/art/' + episode + '/' + it.file };
+  const url = '/art/' + episode + '/' + it.file;
+  return { ...it, episode: episode === workspaceGallery ? LIBRARY : episode, url };
 }
 export function artPublic(id: string, board: ArtBoard, reused = false) {
   let price = 0;
@@ -139,7 +166,7 @@ export function artPublic(id: string, board: ArtBoard, reused = false) {
   };
 }
 
-// Keep an independent copy so removing the original never breaks an older selection.
+// Workspace selections reference the durable gallery; standalone projects keep a local copy.
 export function reuseArt(id: string, theme: string, itemId: string) {
   const board = loadArt(id, theme);
   const match = allImages().find((x) => x.item.id === itemId);
@@ -147,7 +174,9 @@ export function reuseArt(id: string, theme: string, itemId: string) {
   const { item, episode } = match;
   if (!board.items.some((it) => it.id === itemId)) {
     mkdirSync(root(id), { recursive: true });
-    copyFileSync(root(episode) + '/' + item.file, root(id) + '/' + item.file);
+    if (!sharedArt()?.remember(item, match.path)) {
+      copyFileSync(match.path, root(id) + '/' + item.file);
+    }
     board.items.push({ ...item, origin: item.origin ?? episode });
   }
   board.selected = itemId;
@@ -167,7 +196,7 @@ export function selectedArt(id: string, theme: string) {
   const board = loadArt(id, theme);
   if (!board.selected) return null;
   const item = board.items.find((it) => it.id === board.selected);
-  return item ? { ...item, path: root(id) + '/' + item.file } : null;
+  return item ? { ...item, path: storedArtPath(id, item.file) } : null;
 }
 
 export function saveArtPrompt(id: string, theme: string, prompt: string) {
@@ -193,7 +222,7 @@ export function deleteArt(id: string, theme: string, itemId: string) {
   if (id === LIBRARY) {
     rmSync(root(id) + '/' + item.file, { force: true });
   } else {
-    rememberLibrary(item, root(id) + '/' + item.file);
+    rememberLibrary(item, storedArtPath(id, item.file));
     rmSync(root(id) + '/' + item.file, { force: true });
   }
   board.items = board.items.filter((it) => it.id !== itemId);
@@ -266,8 +295,8 @@ export async function generateArt(id: string, theme: string, prompt?: string, va
 
 export function resolveArtFile(id: string, file: string) {
   if (!validId(id) || !/^[a-f0-9]{16}\.png$/.test(file)) return '';
-  const path = root(id) + '/' + file;
-  return existsSync(path) ? path : '';
+  if (id === workspaceGallery) return sharedArt()?.resolve(file) ?? '';
+  return storedArtPath(id, file);
 }
 
 function matchingArt(theme: string, provider: Source, model: string, text: string) {
@@ -289,7 +318,7 @@ export function cliArtwork(id: string, theme: string) {
     provider === 'local' ? undefined : matchingArt(theme, provider, imageModel(provider), prompt);
   return {
     prompt,
-    selected: match ? { ...match.item, path: root(match.episode) + '/' + match.item.file } : null,
+    selected: match ? { ...match.item, path: match.path } : null,
   };
 }
 export function archiveArt(id: string, theme: string, file: Assets['files'][number], png: string) {

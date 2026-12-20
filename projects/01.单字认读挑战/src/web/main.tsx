@@ -1,4 +1,3 @@
-import { drawFive } from '../question-mix';
 import { EntryEditor } from './EntryEditor';
 import { Dictionary } from '../components/Dictionary';
 import { validEntry, type Entry, type Citation } from '../lexicon';
@@ -83,6 +82,7 @@ type ArtItem = {
   created: string;
   url: string;
   episode: string;
+  project?: string;
 };
 type Art = {
   prompt: string;
@@ -300,7 +300,6 @@ function Workbench({ initial }: { initial: Config }) {
     [history, showHistory] = useState<{ word: string; target: string; hits: number; latest: string }[]>(),
     [filterWord, setFilterWord] = useState(''),
     [picker, openPicker] = useState(false),
-    [pending, setPending] = useState<Selection>(),
     [stage, toggleAnswer] = useState(0),
     [targets,setTargets] = useState(boot.targets),
     [words, setWords] = useState(boot.words),
@@ -341,9 +340,7 @@ function Workbench({ initial }: { initial: Config }) {
     (data.cfg.IMAGE_PROVIDER === 'bailian' && data.keys.DASHSCOPE_API_KEY) ||
     (data.cfg.IMAGE_PROVIDER === 'volcengine' && data.keys.ARK_API_KEY);
   const selectedArt = art?.items.find((it) => it.id === art.selected);
-  const pendingDraw = pending && drawFive(pending.items);
   const clear = () => {
-    setPending(undefined);
     setDraft(undefined);
     edit(undefined);
     ready(undefined);
@@ -508,19 +505,13 @@ function Workbench({ initial }: { initial: Config }) {
       .then(setData)
       .catch(() => {});
   }
-  function randomFive(resume?: string) {
+  function randomFive() {
     if (!modelReady) return settings(true);
     task('DeepSeek 正在挑选拆开难认的熟词并编写词条', async () => {
-      const batch = await api<Selection>('vocabulary', {
+      useSelection(await api<Selection>('vocabulary', {
         topic: '',
-        exclude: excludeCurrent, resume,
-      });
-      const draw = drawFive(batch.items);
-      if (draw.missing.length) {
-        setPending(batch);
-        return;
-      }
-      useSelection({ ...batch, items: draw.chosen });
+        exclude: excludeCurrent,
+      }));
     });
   }
   function define() {
@@ -917,9 +908,9 @@ function Workbench({ initial }: { initial: Config }) {
                     </button>
                   </div>
                   <div className="tools row">
-                    <button className="primary" onClick={() => randomFive(pending?.id)}>
+                    <button className="primary" onClick={() => randomFive()}>
                       <Sparkles />
-                      {pending ? '保留并补题' : 'AI 随机五题'}
+                      AI 随机五题
                     </button>
                     <button
                       className="plain"
@@ -936,23 +927,9 @@ function Workbench({ initial }: { initial: Config }) {
                     </button>
                   </div>
                   <p className="estimate">
-                    默认 2 个双字词、1 个三字词、2 个四字成语。每次生成或补题预留约 ¥
+                    每次直接生成五道新题，已采用的字和词会发给模型避免重复。预留约 ¥
                     {data.vocabCost.toFixed(3)}。
                   </p>
-                  {pending && pendingDraw && (
-                    <div className="note" role="status">
-                      <div>{pending.summary}</div>
-                      <div>按默认比例还缺{pendingDraw.missing.join('、')}。原题单未变。</div>
-                      {pending.items.length > 0 && <div>补题将保留 {(pending.items.length < 5 ? pending.items : pendingDraw.chosen).map(x => x.word).join('、')}</div>}
-                      <div className="tools row">
-                        {pendingDraw.available.length === 5 &&
-                          <button className="plain" onClick={() => useSelection({...pending, items: pendingDraw.available})}>
-                            使用现有五题（不限比例）
-                          </button>}
-                        <button className="plain" onClick={() => setPending(undefined)}>放弃这批</button>
-                      </div>
-                    </div>
-                  )}
                   <div className="words">
                     {words.map((word, i) => (
                       <label key={i} className={focus === i ? 'selected' : ''}>
@@ -1121,7 +1098,7 @@ function Workbench({ initial }: { initial: Config }) {
                         </button>
                       )}
                   </div>
-                  <p>封面取首题画面。选图即可复用，默认使用主题原图。</p>
+                  <p>工作区各栏目共用 AI 无字底图。选图即可复用，默认使用主题原图。</p>
                   <div className="art-grid">
                     <div className={'art-card' + (!selectedArt ? ' on' : '')}>
                       <button className="art-thumb" onClick={() => pickArt('')} aria-label="使用主题原图">
@@ -1156,7 +1133,7 @@ function Workbench({ initial }: { initial: Config }) {
                               </b>
                             )}
                             {reuse && (
-                              <small>{it.episode === 'library' ? '图库' : '第 ' + num(it.episode) + ' 期'}</small>
+                              <small>{it.project?.replace(/^\d+\./, '') ?? (it.episode === 'library' ? '图库' : '第 ' + num(it.episode) + ' 期')}</small>
                             )}
                           </button>
                           <div className="art-actions">
@@ -1522,7 +1499,7 @@ function Workbench({ initial }: { initial: Config }) {
       {picker && (
         <Picker
           cost={data.vocabCost}
-          request={(topic, resume) => api<Selection>('vocabulary', { topic, resume, exclude: excludeCurrent })}
+          request={(topic) => api<Selection>('vocabulary', { topic, exclude: excludeCurrent })}
           apply={useSelection}
           close={() => openPicker(false)}
         />

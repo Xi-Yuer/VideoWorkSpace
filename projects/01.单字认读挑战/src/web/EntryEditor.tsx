@@ -45,7 +45,7 @@ export function EntryEditor({
           value={meaning}
           onChange={(e) => update(e.target.value, data)}
         />
-        <small className={meaning.length > 44 ? 'over' : ''}>{meaning.length}/44</small>
+        <small>{meaning.length} 字</small>
       </label>
       {quotes.length > 0 && (
         <div className="citations">
@@ -62,7 +62,7 @@ export function EntryEditor({
       <label>
         搭配
         <input
-          placeholder="含原词，最多九字"
+          placeholder="含原词的短搭配"
           value={data.examples[0]}
           onChange={(e) => example(0, e.target.value)}
         />
@@ -70,7 +70,7 @@ export function EntryEditor({
       <label>
         例句
         <input
-          placeholder="含原词，最多十九字"
+          placeholder="含原词的例句"
           value={data.examples[1]}
           onChange={(e) => example(1, e.target.value)}
         />

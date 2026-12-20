@@ -7,7 +7,7 @@ import { load, save } from '../src/pipeline/content';
 import { pastScripts, reuseHost, restoreProgress } from '../src/web/session';
 import { parseLines, writeScript, rewriteLine } from '../src/providers/deepseek';
 
-test('往期可跨期搭配，恢复时保留本期五题，不发请求；重复台词只提示', async () => {
+test('往期可跨期搭配，恢复时保留本期五题，不发请求；AI 重写避开近期重复', async () => {
   const root = process.cwd(), dir = mkdtempSync(join(tmpdir(), 'host-library-'));
   const original = globalThis.fetch, env = { ...process.env };
   try {
@@ -22,7 +22,9 @@ test('往期可跨期搭配，恢复时保留本期五题，不发请求；重�
     let calls = 0;
     globalThis.fetch = async () => {
       calls++;
-      const content = JSON.stringify(calls === 1 ? { opening, closing } : { opening });
+      const content = JSON.stringify(calls === 1
+        ? { opening: '单独认认看，卡在哪一题？', closing: '刚才哪一题让你犹豫了？' }
+        : { opening: '先别组词，你认得出来吗？' });
       return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
     };
     assert.equal(pastScripts(id).length, 2);
@@ -40,9 +42,9 @@ test('往期可跨期搭配，恢复时保留本期五题，不发请求；重�
     process.env.DEEPSEEK_API_KEY = 'mock';
     process.env.DEEPSEEK_MODEL = 'deepseek-flash';
     const ai = await writeScript(p, false, () => {}, true);
-    assert.ok(ai.familiar);
+    assert.equal(ai.familiar, false);
     const line = await rewriteLine(p, 'opening', closing, () => {});
-    assert.ok(line.familiar);
+    assert.equal(line.familiar, false);
     assert.equal(line.script.lines.at(-1)?.text, closing);
     assert.equal(calls, 2);
   } finally {

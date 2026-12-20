@@ -1,0 +1,102 @@
+{
+  "id": "read-006",
+  "title": "单字认读挑战 第006期",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "review": "draft",
+  "items": [
+    {
+      "id": "q1",
+      "word": "窈窕",
+      "target": "窈",
+      "targetIndex": 0,
+      "meaning": "形容女子文静而美好；也形容宫室、山水幽深。",
+      "entry": {
+        "pos": "形容词",
+        "examples": [
+          "窈窕淑女",
+          "她身姿窈窕，举止优雅。"
+        ],
+        "english": "graceful (of a woman); secluded (of a place)"
+      },
+      "focus": "",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 5caa26ca-59c2-4757-be64-925affcc1c8a",
+      "meaningSource": "deepseek-v4-pro / 5caa26ca-59c2-4757-be64-925affcc1c8a"
+    },
+    {
+      "id": "q2",
+      "word": "徘徊",
+      "target": "徘",
+      "targetIndex": 0,
+      "meaning": "在一个地方来回地走；比喻犹豫不决。",
+      "entry": {
+        "pos": "动词",
+        "examples": [
+          "徘徊不前",
+          "他在门口徘徊了很久。"
+        ],
+        "english": "to pace back and forth; to hesitate"
+      },
+      "focus": "",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 54067871-992e-43c2-a590-587a845355a7",
+      "meaningSource": "deepseek-v4-pro / 54067871-992e-43c2-a590-587a845355a7"
+    },
+    {
+      "id": "q3",
+      "word": "吝啬",
+      "target": "啬",
+      "targetIndex": 1,
+      "meaning": "吝啬",
+      "entry": {
+        "pos": "词语",
+        "examples": [
+          "吝啬",
+          "这个吝啬"
+        ],
+        "english": ""
+      },
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 349573bf-b94b-4653-b47c-2454e75ab5d4",
+      "meaningSource": "工作台编辑"
+    },
+    {
+      "id": "q4",
+      "word": "混沌",
+      "target": "沌",
+      "targetIndex": 1,
+      "meaning": "形容糊里糊涂、无知无识的样子；也指传说中宇宙形成前模糊一团的景象。",
+      "entry": {
+        "pos": "形容词",
+        "examples": [
+          "混沌初开",
+          "他脑子里一片混沌。"
+        ],
+        "english": "chaotic; muddled"
+      },
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / 0e97b911-8179-46ed-bb0f-4ad809212bfd",
+      "meaningSource": "deepseek-v4-pro / 0e97b911-8179-46ed-bb0f-4ad809212bfd"
+    },
+    {
+      "id": "q5",
+      "word": "笃定",
+      "target": "笃",
+      "targetIndex": 0,
+      "meaning": "形容态度坚定，有把握，不慌乱。",
+      "entry": {
+        "pos": "形容词",
+        "examples": [
+          "神情笃定",
+          "他笃定自己能赢。"
+        ],
+        "english": "steady and sure"
+      },
+      "focus": "",
+      "difficulty": 3,
+      "source": "deepseek-v4-pro / b857023d-e386-4700-b89d-06d7b3f1288b",
+      "meaningSource": "deepseek-v4-pro / b857023d-e386-4700-b89d-06d7b3f1288b"
+    }
+  ]
+}

@@ -49,6 +49,7 @@ export function Dictionary({
         lineHeight: 1.48,
         textAlign: 'left',
         letterSpacing: 0,
+        overflowWrap: 'anywhere',
         fontFamily: '"' + t.font + '",serif',
       }}
     >

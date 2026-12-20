@@ -1,0 +1,65 @@
+{
+  "id": "poem-001",
+  "topic": "风",
+  "title": "诗词飞花令 第001期",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "review": "archived",
+  "items": [
+    {
+      "id": "q1",
+      "poem": "绝句",
+      "author": "杜甫",
+      "dynasty": "唐",
+      "first": "迟日江山丽",
+      "second": "春风花草香",
+      "source": "DeepSeek 候选 · 杜甫《绝句》· 版本待核",
+      "readingNote": "",
+      "reverse": true
+    },
+    {
+      "id": "q2",
+      "poem": "泊船瓜洲",
+      "author": "王安石",
+      "dynasty": "宋",
+      "first": "春风又绿江南岸",
+      "second": "明月何时照我还",
+      "source": "DeepSeek 候选 · 王安石《泊船瓜洲》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    },
+    {
+      "id": "q3",
+      "poem": "咏柳",
+      "author": "贺知章",
+      "dynasty": "唐",
+      "first": "不知细叶谁裁出",
+      "second": "二月春风似剪刀",
+      "source": "DeepSeek 候选 · 贺知章《咏柳》· 版本待核",
+      "readingNote": "",
+      "reverse": true
+    },
+    {
+      "id": "q4",
+      "poem": "春夜喜雨",
+      "author": "杜甫",
+      "dynasty": "唐",
+      "first": "随风潜入夜",
+      "second": "润物细无声",
+      "source": "DeepSeek 候选 · 杜甫《春夜喜雨》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    },
+    {
+      "id": "q5",
+      "poem": "白雪歌送武判官归京",
+      "author": "岑参",
+      "dynasty": "唐",
+      "first": "北风卷地白草折",
+      "second": "胡天八月即飞雪",
+      "source": "DeepSeek 候选 · 岑参《白雪歌送武判官归京》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    }
+  ]
+}

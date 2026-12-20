@@ -1,0 +1,65 @@
+{
+  "id": "poem-002",
+  "topic": "江",
+  "title": "诗词飞花令 第002期",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "review": "draft",
+  "items": [
+    {
+      "id": "q1",
+      "poem": "黄鹤楼送孟浩然之广陵",
+      "author": "李白",
+      "dynasty": "唐",
+      "first": "孤帆远影碧空尽",
+      "second": "唯见长江天际流",
+      "source": "DeepSeek 候选 · 李白《黄鹤楼送孟浩然之广陵》· 版本待核",
+      "readingNote": "",
+      "reverse": true
+    },
+    {
+      "id": "q2",
+      "poem": "望天门山",
+      "author": "李白",
+      "dynasty": "唐",
+      "first": "天门中断楚江开",
+      "second": "碧水东流至此回",
+      "source": "DeepSeek 候选 · 李白《望天门山》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    },
+    {
+      "id": "q3",
+      "poem": "忆江南·其一",
+      "author": "白居易",
+      "dynasty": "唐",
+      "first": "日出江花红胜火",
+      "second": "春来江水绿如蓝",
+      "source": "DeepSeek 候选 · 白居易《忆江南·其一》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    },
+    {
+      "id": "q4",
+      "poem": "早发白帝城",
+      "author": "李白",
+      "dynasty": "唐",
+      "first": "朝辞白帝彩云间",
+      "second": "千里江陵一日还",
+      "source": "DeepSeek 候选 · 李白《早发白帝城》· 版本待核",
+      "readingNote": "朝：zhāo",
+      "reverse": true
+    },
+    {
+      "id": "q5",
+      "poem": "春江花月夜",
+      "author": "张若虚",
+      "dynasty": "唐",
+      "first": "春江潮水连海平",
+      "second": "海上明月共潮生",
+      "source": "DeepSeek 候选 · 张若虚《春江花月夜》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    }
+  ]
+}

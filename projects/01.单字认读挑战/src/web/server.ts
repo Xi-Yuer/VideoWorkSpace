@@ -153,7 +153,7 @@ async function dispatch(path: string, b: any) {
       if (lightArt.has(b.action)) return artAction(b.action, b.id, b.theme, b);
       return locked(() => artAction(b.action, b.id, b.theme, b), '配图');
     case '/api/vocabulary':
-      return locked(() => suggest(b.topic, b.words, b.exclude, b.resume), '选词');
+      return locked(() => suggest(b.topic, b.words, b.exclude), '选词');
     case '/api/replace-word':
       return locked(() => replaceWord(b.exclude, b.topic), '换词');
     case '/api/rewrite-cue':

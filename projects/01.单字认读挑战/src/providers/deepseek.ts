@@ -22,7 +22,7 @@ export function deepseekModel() {
 }
 
 const instruction = `你给《单字认读挑战》写普通话主持稿。只返回 JSON 对象 {"opening":"开场","closing":"收尾"}。
-开场用一句有趣的短问句激发观众单独认字的兴趣，最多二十二字符。收尾引导回忆不用提示认识几个，最多三十六字符。不要透露题目、拼音或答案，不编造数据，不喊关注，不复用近期台词。中间五题程序自动朗读。`;
+开场要有趣、像当面拦一句，换角度换说法。不要写「五个字」「这五个字」「说这五个字」，不要报题数，也不要每期都用「单蹦」「敢认吗」。最多二十二字符。收尾引导回忆不用提示认识几个，最多三十六字符。不要透露题目、拼音或答案，不编造数据，不喊关注。不要复用 recent 里的近期台词，也不要只改一两个字或沿用近期套话。题单只用来避免泄题。中间五题程序自动朗读。`;
 
 
 function messages(p: Project, recent: string[][]) {
@@ -92,6 +92,9 @@ export function parseLines(p: Project, content: string, recent: string[][] = [],
   if (similar(normalized(raw.opening), normalized(raw.closing))) throw Error('开场与收尾重复');
   return lines;
 }
+function staleOpening(text: string) {
+  return /五个字/.test(normalized(text));
+}
 
 export function localScript(p: Project): Script {
   return {
@@ -113,8 +116,17 @@ export async function writeScript(
   let familiar = false;
   const id = randomUUID();
   if (!offline) {
-    const response = await requestJSON(messages(p, recent), maxTokens, scriptEstimate(p), id, reserve);
-    script.lines = parseLines(p, response.content, editable ? [] : recent);
+    let response = await requestJSON(messages(p, recent), maxTokens, scriptEstimate(p), id, reserve);
+    try {
+      script.lines = parseLines(p, response.content, recent);
+      if (staleOpening(script.lines[0].text)) throw Error('开场不要反复提五个字');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (!/重复|五个字/.test(message)) throw error;
+      response = await requestJSON(messages(p, recent), maxTokens, scriptEstimate(p), randomUUID(), reserve);
+      script.lines = parseLines(p, response.content, recent);
+      if (staleOpening(script.lines[0].text)) throw Error('开场不要反复提五个字');
+    }
     familiar = script.lines.some(l => l.kind !== 'word' && recent.flat().some(old =>
       similar(normalized(old), normalized(l.text))));
     script.model = response.model;
@@ -130,7 +142,7 @@ export async function writeScript(
 
 const lineInstruction = (kind: 'opening' | 'closing') =>
   kind === 'opening'
-    ? `你只重写竖屏短视频《单字认读挑战》的开场口播。要短、冲、有钩子，像当面拦一句。上限二十二字符。不要解释规则、报名、泄露答案或拼音偏旁。禁止套话连写。只输出 json：{"opening":"……"}`
+    ? `你只重写竖屏短视频《单字认读挑战》的开场口播。要短、冲、有趣，像当面拦一句。上限二十二字符。换一种说法，不要写「五个字」「这五个字」「说这五个字」，不要报题数，不要沿用「单蹦」「敢认吗」套话。不要解释规则、报名、泄露答案或拼音偏旁。不要复用 recent。只输出 json：{"opening":"……"}`
     : `你只重写竖屏短视频《单字认读挑战》的收尾口播。一两句点卡壳感或回味其中一题，不要写出答案词，不要喊关注点赞。上限三十六字符。只输出 json：{"closing":"……"}`;
 
 export function lineEstimate(kind: 'opening' | 'closing') {
@@ -164,18 +176,32 @@ export async function rewriteLine(
     },
   ];
   const id = randomUUID();
-  const response = await requestJSON(chat, 256, estimateJSON(chat, 256), id, reserve);
-  let raw;
-  try {
-    raw = JSON.parse(response.content);
-  } catch {
-    throw Error('DeepSeek 未返回有效的 JSON 台词');
+  let response = await requestJSON(chat, 256, estimateJSON(chat, 256), id, reserve);
+  const kept = kind === 'opening' ? 'closing' : 'opening';
+  function read(content: string) {
+    let raw;
+    try {
+      raw = JSON.parse(content);
+    } catch {
+      throw Error('DeepSeek 未返回有效的 JSON 台词');
+    }
+    const merged =
+      kind === 'opening'
+        ? { opening: raw?.opening, closing: keep }
+        : { opening: keep, closing: raw?.closing };
+    const next = parseLines(p, JSON.stringify(merged), recent, kept);
+    if (kind === 'opening' && staleOpening(next[0].text)) throw Error('开场不要反复提五个字');
+    return next;
   }
-  const merged =
-    kind === 'opening'
-      ? { opening: raw?.opening, closing: keep }
-      : { opening: keep, closing: raw?.closing };
-  const lines = parseLines(p, JSON.stringify(merged));
+  let lines;
+  try {
+    lines = read(response.content);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (!/重复|五个字/.test(message)) throw error;
+    response = await requestJSON(chat, 256, estimateJSON(chat, 256), randomUUID(), reserve);
+    lines = read(response.content);
+  }
   const text = lines.find((l) => l.kind === kind)!.text;
   const familiar = recent.flat().some(old => similar(normalized(old), normalized(text)));
   if (!recent.flat().includes(text)) save(historyFile, [...recent, [text]].slice(-30));

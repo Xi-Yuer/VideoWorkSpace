@@ -2,7 +2,7 @@ import { validEntry, type Entry, type Citation } from '../lexicon';
 import { createHash } from 'node:crypto';
 import { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { pinyin, polyphonic } from 'pinyin-pro';
+import { pinyin } from 'pinyin-pro';
 import type { Theme, Glyph } from '../timeline';
 
 export const hash = (b: string | Buffer) => createHash('sha256').update(b).digest('hex');
@@ -53,11 +53,7 @@ type Episode = {
   items: Item[];
 };
 export function validMeaning(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^[\p{Script=Han}，。；、！？“”《》（）]{3,44}$/u.test(value) &&
-    (value.match(/\p{Script=Han}/gu)?.length ?? 0) >= 3
-  );
+  return typeof value === 'string' && value.trim().length > 0;
 }
 export function validate(raw: Episode, id: string, final = false) {
   if (
@@ -83,13 +79,11 @@ export function validate(raw: Episode, id: string, final = false) {
     )
       throw Error(item.id + ' 需要二至四字词、来源与 1～5 级难度');
     if ((final || item.meaning !== undefined) && !validMeaning(item.meaning))
-      throw Error(word + ' 需要 3～44 字的中文释义，含标点');
+      throw Error(word + ' 需要释义');
     if (!item.entry || !item.meaning || !validEntry(word, item.entry))
-      throw Error(word + ' 请检查词性、搭配、例句及英文对译');
+      throw Error(word + ' 请补全词性、搭配、例句');
     if (!Number.isInteger(item.targetIndex) || !item.target || [...word][item.targetIndex] !== item.target)
       throw Error(word + ' 目标字或位置不符');
-    if (polyphonic(item.target, {type:'array'})[0]?.length !== 1)
-      throw Error(item.target + ' 单字读音有歧义，请更换目标字');
     if (targets.has(item.target)) throw Error('重复目标字 ' + item.target);
     targets.add(item.target);
     ids.add(item.id);
