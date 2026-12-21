@@ -312,7 +312,7 @@ export async function dispatch(action: string, b: any) {
       const source = b.provider ?? settings().voice;
       if (!isSource(source) || typeof b.speaker !== 'string' || !validSpeakerId(source, b.speaker))
         throw Error('请选择有效音色');
-      return { file: await previewVoice('先别划走，很多人第一眼就会看错。', false, b.speaker, source) };
+      return { file: await previewVoice('你真看懂了？', false, b.speaker, source) };
     });
     case 'voice': return exclusive(async () => {
       const draft = currentHost(loadEpisode(b.id), b.mode);

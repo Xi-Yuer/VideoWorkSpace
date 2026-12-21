@@ -392,7 +392,7 @@ export function blankEpisode(id: string): Episode {
   episodePath(id);
   return {
     id, title: '看图猜成语', audience: '成年人为主，兼顾亲子共玩', theme: 'ink-paper', review: 'draft',
-    items: [], opening: '先别划走，很多人第一眼就会看错。', closing: '刚才哪一幅让你卡住了？',
+    items: [], opening: '你真看懂了？', closing: '刚才哪一幅让你卡住了？',
     caption: '五幅图里各藏一个成语，看看你能猜出几个。', countdownSeconds: 3, readMeaning: true, useHints: false,
   };
 }

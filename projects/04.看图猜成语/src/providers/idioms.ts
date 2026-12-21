@@ -15,8 +15,9 @@ const shortVoiceMax = 24;
 const adultDifficulty = '面向成年观众，初级题也不能只凭单个道具或熟悉的经典谜面秒答。' +
   '简单题须结合至少两个可见线索；中等题须看懂人物、动作或结果之间的关系，并能排除相近成语；' +
   '挑战题需多一步联想，能从画面公平推断，不能靠冷僻词、先知道典故、画中数字或文字来抬高难度。';
-const hookRules = 'opening 是自媒体开场钩子，只写一句，最多 22 字。要新颖、抓人，像刷到就会停下来。' +
-  '可用打断划走、反常识、挑战自信、好奇缺口或身份代入，像当面拦一句。每次换角度、换说法。' +
+const openingVoiceMax = 12;
+const hookRules = 'opening 是自媒体开场钩子，只写一句，尽量十字左右，最多 12 字。越短越好，一句就能拦住划走。' +
+  '可用打断划走、反常识、挑战自信、好奇缺口或身份代入，像当面拦一句。每次换角度、换说法。一句说完，不要再补半句解释。' +
   '可以点明这是看图猜，但开场与本期任何一题无关：不要写画面、人物、道具、动作、场景，不要围着第一题或某一题展开，不要报题数，不要写「五个」「五张」「五幅」「五题」「这五道」「五个五个」，不要解释规则、报名或关注，不要泄题。不要沿用 keep、keepOpening 或 recent 里的旧开场。' +
   'closing 只写一句，最多 28 字。点卡壳、得意或回味，问观众卡在哪、敢不敢说自己看懂了。' +
   '不要复述开场，不要报题数，不要喊关注点赞，不要写出答案，不要描写某一题画面。每次换说法，不要沿用旧收尾。';
@@ -219,7 +220,7 @@ async function draftHooks(keepOpening: string, keepClosing: string, items: Quest
     { keepOpening, keepClosing, recent: recentHooks(exceptId) }, 384);
   exactKeys(raw, ['opening', 'closing']);
   return {
-    opening: validateSpeech(raw.opening, '开场', 90, hookItems(items)),
+    opening: validateSpeech(raw.opening, '开场', openingVoiceMax, hookItems(items)),
     closing: validateSpeech(raw.closing, '片尾', 90, []),
   };
 }
@@ -352,7 +353,7 @@ export async function draftScript(base: Episode, field?: string): Promise<Partia
       { field: fieldKey, keep: fieldKey === 'opening' ? e.opening : e.closing, recent: recentHooks(e.id) }, 384);
     exactKeys(raw, [fieldKey]);
     return { [fieldKey]: validateSpeech(raw[fieldKey], fieldKey === 'opening' ? '开场' : '片尾',
-      90, fieldKey === 'opening' ? e.items : []) };
+      fieldKey === 'opening' ? openingVoiceMax : 90, fieldKey === 'opening' ? e.items : []) };
   }
   const raw = await requestJSON(`${audience}\n${scriptRules}
 只改指定题的指定字段，输出 {"text":"新台词"}。口播释义不要超过 ${shortVoiceMax} 字，不读典源。

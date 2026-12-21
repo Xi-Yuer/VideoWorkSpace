@@ -68,7 +68,7 @@ export function matchingHost(e: Episode, confirmed = false): HostDraft | undefin
 export function sampleHost(e: Episode): HostCopy {
   return {
     ...hostCopy(e),
-    opening: '先别划走，很多人第一眼就会看错。',
+    opening: '你真看懂了？',
     closing: '刚才哪一幅让你卡住了？',
   };
 }

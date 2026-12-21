@@ -16,9 +16,13 @@ export function knowledgeRows(q: Question): Entry[] {
   const source = q.source.replace(/\bhttps?:\/\/\S+/gi, '').trim();
   if (source) {
     const prefix = /^(典源|书证|出处)(?:候选)?[：:]\s*/.exec(source);
-    const text = (prefix ? source.slice(prefix[0].length) : source).replace(/^出处(?=待核)/, '');
-    const unchecked = /待核|待查|候选/.test(q.sourceNote + (prefix?.[0] ?? '')) && !/待核|待查/.test(text);
-    append(prefix?.[1] ?? '出处', text && text + (unchecked ? '（待核）' : ''));
+    const text = (prefix ? source.slice(prefix[0].length) : source)
+      .replace(/^出处(?=待核|待查)/, '')
+      .replace(/[（(]\s*(待核|待查)\s*[）)]/g, '')
+      .replace(/待核|待查/g, '')
+      .replace(/[，,、；;：:\s]+$/g, '')
+      .trim();
+    if (text) append(prefix?.[1] ?? '出处', text);
   }
   return rows;
 }

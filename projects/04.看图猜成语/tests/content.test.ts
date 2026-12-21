@@ -22,7 +22,8 @@ test('知识卡按栏目展示，有词才出现近反义；旧题单无需迁�
   assert.equal(rows.find(({ label }) => label === '反义')?.text, '恰到好处、恰如其分');
   assert.ok(!knowledgeRows({ ...first.items[1], antonyms: [] }).some(({ label }) => label === '反义'));
   assert.deepEqual(knowledgeRows(second.items[0]).map(({ label }) => label), ['释义', '例', '典源']);
-  assert.match(knowledgeRows(second.items[0]).at(-1)!.text, /（待核）$/);
+  assert.equal(knowledgeRows(second.items[0]).at(-1)!.text, '测试资料');
+  assert.ok(!knowledgeRows({ ...second.items[0], source: '出处待核' }).some(({ label }) => label === '出处'));
   assert.ok(knowledgeFontSize(knowledgeRows({
     ...first.items[4], meaning: '例'.repeat(260), example: '例'.repeat(150), source: '例'.repeat(160),
   })) < knowledgeFontSize(rows));
@@ -173,7 +174,7 @@ test('整期出题后单独写开场，以本地期号和设置落地，AI 出�
       assert.equal(input.items, undefined);
       assert.doesNotMatch(messages[1].content, /鸡飞狗跳|守株待兔|寓言/);
       assert.match(messages[0].content, /自媒体开场钩子/);
-      return { opening: '先别划走，很多人第一眼就会看错。', closing: '刚才哪一幅让你卡住了？' };
+      return { opening: '你真看懂了？', closing: '刚才哪一幅让你卡住了？' };
     }
     assert.match(messages[1].content, /鸡飞狗跳/);
     assert.match(messages[1].content, /寓言/);
@@ -195,7 +196,7 @@ test('整期出题后单独写开场，以本地期号和设置落地，AI 出�
   const seed = blankEpisode('mock-period');
   const actual = await draftEpisode(seed, '寓言');
   assert.equal(fetchJSON.mock.callCount(), 2);
-  assert.equal(actual.opening, '先别划走，很多人第一眼就会看错。');
+  assert.equal(actual.opening, '你真看懂了？');
   assert.equal(actual.closing, '刚才哪一幅让你卡住了？');
   assert.equal(actual.id, seed.id);
   assert.equal(actual.countdownSeconds, seed.countdownSeconds);
@@ -388,12 +389,12 @@ test('改稿只合并目标字段，拒绝提示泄露和额外返回字段', as
     if (input.keepOpening !== undefined) {
       assert.equal(input.items, undefined);
       assert.doesNotMatch(body.messages[1].content, /鸡飞狗跳|画蛇添足/);
-      return { opening: '先别划走，很多人第一眼就会看错。', closing: '刚才哪一幅让你卡住了？' };
+      return { opening: '你真看懂了？', closing: '刚才哪一幅让你卡住了？' };
     }
     return { items: first.items.map(({ id, narration, hint, shortMeaning }) => ({ id, narration, hint, shortMeaning })).reverse() };
   };
   const whole = await draftScript(first);
-  assert.equal(whole.opening, '先别划走，很多人第一眼就会看错。');
+  assert.equal(whole.opening, '你真看懂了？');
   assert.ok(whole.closing && whole.items?.length === 5);
   assert.deepEqual(whole.items.map(q => q.id), first.items.map(q => q.id));
   answer = { text: '比喻白忙一场。' };
