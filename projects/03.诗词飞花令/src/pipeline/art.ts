@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { hash, json, read, save, validId } from './content';
-import { budget, reserve, type Assets } from './assets';
+import { budget, reserve, spent, type Assets } from './assets';
 import { generate, imageModel, type Source } from '../providers/cloud';
 import { envPath } from '../environment';
 
@@ -149,7 +149,7 @@ function thumbnail(episode: string, it: ArtItem) {
 export function artPublic(id: string, board: ArtBoard, reused = false) {
   let price = 0;
   try {
-    price = imagePrice(source(env.IMAGE_PROVIDER || 'local'));
+    price = imagePrice(backgroundGeneration().provider);
   } catch {
     price = 0;
   }
@@ -182,6 +182,14 @@ export function reuseArt(id: string, theme: string, itemId: string) {
   board.selected = itemId;
   board.prompt = item.prompt;
   return artPublic(id, persist(id, board), true);
+}
+
+// Cover backgrounds use Bailian, whose DASHSCOPE_API_KEY successfully generated covers in 看图猜成语.
+// The shared IMAGE_PROVIDER remains volcengine, and its ARK_API_KEY was rejected by 火山方舟.
+function backgroundGeneration(): { provider: Source; model: string } {
+  const configured = source(env.IMAGE_PROVIDER);
+  if (configured === 'local') return { provider: 'local', model: imageModel('local') };
+  return { provider: 'bailian', model: 'qwen-image-2.0-2026-03-03' };
 }
 
 function imagePrice(provider: Source) {
@@ -232,10 +240,9 @@ export function deleteArt(id: string, theme: string, itemId: string) {
 
 export async function generateArt(id: string, theme: string, prompt?: string, variation = false) {
   if (!validId(id)) throw Error('期号不合法');
-  const provider = source(env.IMAGE_PROVIDER);
+  const { provider, model } = backgroundGeneration();
   const text = (prompt ?? loadArt(id, theme).prompt).trim();
   if (!text || text.length > 4000) throw Error('请填写有效的配图提示词');
-  const model = imageModel(provider);
   if (!variation || provider === 'local') {
     const match = matchingArt(theme, provider, model, text);
     if (match) return reuseArt(id, theme, match.item.id);
@@ -261,11 +268,21 @@ export async function generateArt(id: string, theme: string, prompt?: string, va
     const key = hash(JSON.stringify([model, 'art', id, itemId, text]));
     reserve(price, key);
     try {
-      writeFileSync(rawPath, await generate(provider, 'image', text));
+      writeFileSync(rawPath, await generate(provider, 'image', text, undefined, model));
     } catch (e) {
+      const message = e instanceof Error ? e.message : '';
+      if (/^生成服务 HTTP (401|403)\b/.test(message)) {
+        rmSync(pending, { force: true });
+        if (existsSync('local/spend.json') && json<{ last?: string }>('local/spend.json').last === key) {
+          save('local/spend.json', { reserved: Math.max(0, spent() - price), last: key });
+        }
+        const service = provider === 'volcengine' ? '火山方舟' : '阿里云百炼';
+        const credential = provider === 'bailian' ? 'DASHSCOPE_API_KEY' : 'ARK_API_KEY';
+        throw Error(`${service}拒绝生图鉴权（${message.match(/HTTP \d+/)?.[0]}）。请检查「模型设置」的 ${credential}，保存后可重试。`);
+      }
       throw Error(
         '生成未完成，请核对服务状态 ' +
-          (e instanceof Error && /HTTP \d+/.test(e.message) ? e.message.match(/HTTP \d+/)?.[0] : '') +
+          (message.match(/HTTP \d+/)?.[0] ?? '') +
           ' ' +
           pending,
       );
@@ -313,9 +330,9 @@ export function cliArtwork(id: string, theme: string) {
   const selected = selectedArt(id, theme);
   if (selected) return { selected, prompt: selected.prompt };
   const prompt = loadArt(id, theme).prompt;
-  const provider = source(env.IMAGE_PROVIDER);
+  const { provider, model } = backgroundGeneration();
   const match =
-    provider === 'local' ? undefined : matchingArt(theme, provider, imageModel(provider), prompt);
+    provider === 'local' ? undefined : matchingArt(theme, provider, model, prompt);
   return {
     prompt,
     selected: match ? { ...match.item, path: match.path } : null,

@@ -1,0 +1,65 @@
+{
+  "id": "poem-003",
+  "topic": "云",
+  "title": "诗词飞花令 第003期",
+  "audience": "大众",
+  "theme": "ink-paper",
+  "review": "draft",
+  "items": [
+    {
+      "id": "q1",
+      "poem": "登鹳雀楼",
+      "author": "王之涣",
+      "dynasty": "唐",
+      "first": "黄河远上白云间",
+      "second": "一片孤城万仞山",
+      "source": "DeepSeek 候选 · 王之涣《登鹳雀楼》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    },
+    {
+      "id": "q2",
+      "poem": "独坐敬亭山",
+      "author": "李白",
+      "dynasty": "唐",
+      "first": "众鸟高飞尽",
+      "second": "孤云独去闲",
+      "source": "DeepSeek 候选 · 李白《独坐敬亭山》· 版本待核",
+      "readingNote": "",
+      "reverse": true
+    },
+    {
+      "id": "q3",
+      "poem": "望岳",
+      "author": "杜甫",
+      "dynasty": "唐",
+      "first": "荡胸生曾云",
+      "second": "决眦入归鸟",
+      "source": "DeepSeek 候选 · 杜甫《望岳》· 版本待核",
+      "readingNote": "“曾”同“层”，读céng",
+      "reverse": false
+    },
+    {
+      "id": "q4",
+      "poem": "寻隐者不遇",
+      "author": "贾岛",
+      "dynasty": "唐",
+      "first": "只在此山中",
+      "second": "云深不知处",
+      "source": "DeepSeek 候选 · 贾岛《寻隐者不遇》· 版本待核",
+      "readingNote": "",
+      "reverse": true
+    },
+    {
+      "id": "q5",
+      "poem": "登飞来峰",
+      "author": "王安石",
+      "dynasty": "宋",
+      "first": "不畏浮云遮望眼",
+      "second": "自缘身在最高层",
+      "source": "DeepSeek 候选 · 王安石《登飞来峰》· 版本待核",
+      "readingNote": "",
+      "reverse": false
+    }
+  ]
+}

@@ -96,9 +96,10 @@ export async function generate(
   kind: 'image' | 'voice',
   text: string,
   speaker?: string,
+  imageModelOverride?: string,
 ) {
   const image = kind === 'image';
-  const model = image ? imageModel(provider) : models[provider].voice;
+  const model = image ? imageModelOverride?.trim() || imageModel(provider) : models[provider].voice;
   if (provider === 'bailian') {
     const id = env.DASHSCOPE_WORKSPACE_ID;
     if (id && !/^[a-zA-Z0-9-]+$/.test(id)) throw Error('百炼工作空间编号不合法');
