@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { blankEpisode, deleteEpisode, hash, history, json, listEpisodes, loadEpisode, nextEpisodeId, read, save, saveEpisode, validateEpisode, validateImageAnswer, validateImageDescription, validId, type Episode } from '../pipeline/content';
+import { blankEpisode, deleteEpisode, discardIdiom, discardedIdioms, hash, history, json, listEpisodes, loadEpisode, nextEpisodeId, read, save, saveEpisode, validateEpisode, validateImageAnswer, validateImageDescription, validId, type Episode } from '../pipeline/content';
 import { acquireLock, releaseLock } from '../pipeline/lock';
 import { assertBudget } from '../pipeline/budget';
 import { draftEpisode, draftQuestion, draftScript, draftStoryboard } from '../providers/idioms';
@@ -13,17 +13,112 @@ import { reuseExport } from '../pipeline/reuse';
 import { parseQuality } from '../quality';
 import { validSpeakerId } from '../providers/cloud';
 import { configure, isSource, refreshSettings, settings } from './settings';
-import { applyHost, hostCopy, matchingHost, rememberHost, resolveVoiceMode, sampleHost } from './host';
+import { applyHost, hostCopy, matchingHost, rememberHost, resolveVoiceMode, sampleHost, type HostDraft } from './host';
 
 type Prepared = Awaited<ReturnType<typeof prepare>>;
 const exec = promisify(execFile);
 
+type DraftRecord = {
+  episode: Episode;
+  host?: HostDraft;
+  updated: number;
+};
+
+const draftFile = (id: string) => `local/workbench/${id}/draft.json`;
+
+function draftEpisodeRecord(raw: unknown): Episode {
+  const e = objectDraft(raw);
+  if (!validId(e.id)) throw Error('期号不合法');
+  const items = Array.isArray(e.items) ? e.items : [];
+  return {
+    id: e.id,
+    title: typeof e.title === 'string' ? e.title : '看图猜成语',
+    audience: typeof e.audience === 'string' ? e.audience : '成年人为主，兼顾亲子共玩',
+    theme: e.theme === 'dark-scroll' ? 'dark-scroll' : 'ink-paper',
+    review: e.review === 'checked' || e.review === 'archived' ? e.review : 'draft',
+    ...(typeof e.reviewNote === 'string' && e.reviewNote ? { reviewNote: e.reviewNote } : {}),
+    items: Array.from({ length: 5 }, (_, i) => {
+      const q = items[i] && typeof items[i] === 'object' ? items[i] as Record<string, unknown> : {};
+      const text = (key: string) => typeof q[key] === 'string' ? q[key] as string : '';
+      const list = (key: string) => Array.isArray(q[key]) ? (q[key] as unknown[]).filter((v): v is string => typeof v === 'string') : [];
+      return {
+        id: validId(q.id) ? q.id : `q${i + 1}`,
+        idiom: text('idiom'),
+        pinyin: list('pinyin'),
+        difficulty: q.difficulty === '中等' || q.difficulty === '挑战' ? q.difficulty : q.difficulty === '简单' ? '简单' : (['简单', '简单', '中等', '中等', '挑战'] as const)[i],
+        shortMeaning: text('shortMeaning'), meaning: text('meaning'), example: text('example'),
+        ...(Array.isArray(q.synonyms) ? { synonyms: list('synonyms') } : {}),
+        ...(Array.isArray(q.antonyms) ? { antonyms: list('antonyms') } : {}),
+        source: text('source'), sourceNote: text('sourceNote'), clue: text('clue'),
+        subjects: text('subjects'), actions: text('actions'), setting: text('setting'), layers: text('layers'),
+        imagePrompt: text('imagePrompt'),
+        requiredElements: list('requiredElements'), excludedElements: list('excludedElements'),
+        confusable: list('confusable'), narration: text('narration'), hint: text('hint'),
+        ...(validId(q.imageId) ? { imageId: q.imageId } : {}),
+      };
+    }),
+    opening: typeof e.opening === 'string' ? e.opening : '',
+    closing: typeof e.closing === 'string' ? e.closing : '',
+    caption: typeof e.caption === 'string' ? e.caption : '',
+    countdownSeconds: typeof e.countdownSeconds === 'number' && Number.isFinite(e.countdownSeconds) ? e.countdownSeconds : 3,
+    readMeaning: e.readMeaning !== false,
+    useHints: e.useHints === true,
+    ...(validId(e.styleId) ? { styleId: e.styleId } : {}),
+  };
+}
+
+function objectDraft(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('草稿应为对象');
+  return raw as Record<string, unknown>;
+}
+
+function readDraft(id: string): DraftRecord | null {
+  if (!validId(id) || !existsSync(draftFile(id))) return null;
+  try {
+    const raw = json<DraftRecord>(draftFile(id));
+    const episode = draftEpisodeRecord(raw.episode);
+    if (episode.id !== id) return null;
+    return { episode, ...(raw.host ? { host: raw.host } : {}), updated: Number(raw.updated) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+function listDrafts(): DraftRecord[] {
+  if (!existsSync('local/workbench')) return [];
+  return readdirSync('local/workbench', { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && validId(entry.name))
+    .flatMap(entry => {
+      const draft = readDraft(entry.name);
+      return draft ? [draft] : [];
+    })
+    .sort((a, b) => b.updated - a.updated);
+}
+
+function episodeFor(id: string): Episode {
+  const draft = readDraft(id);
+  if (draft) return draft.episode;
+  return loadEpisode(id);
+}
+
 export const state = () => {
   refreshSettings();
   const episodes = listEpisodes();
+  const drafts = listDrafts();
+  const byId = new Map(episodes.map(e => [e.id, e]));
+  for (const draft of drafts) {
+    const saved = byId.get(draft.episode.id);
+    if (!saved || JSON.stringify(saved) !== JSON.stringify(draft.episode)) byId.set(draft.episode.id, draft.episode);
+  }
+  const listed = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
   return {
-    episodes, styles: listStyles(), config: settings(), production,
-    demos: Object.fromEntries(episodes.map(e => [e.id, demoPictures(e)])),
+    episodes: listed,
+    drafts: drafts.filter(draft => {
+      const saved = episodes.find(e => e.id === draft.episode.id);
+      return !saved || JSON.stringify(saved) !== JSON.stringify(draft.episode);
+    }).map(draft => draft.episode.id),
+    styles: listStyles(), config: settings(), production,
+    demos: Object.fromEntries(listed.map(e => [e.id, demoPictures(e)])),
   };
 };
 let busy = false;
@@ -175,19 +270,48 @@ export async function dispatch(action: string, b: any) {
       return e;
     }
     case 'settings': return exclusive(() => configure(b.changes));
-    case 'save': return store(b.episode);
+    case 'save': {
+      const saved = store(b.episode);
+      rmSync(draftFile(saved.id), { force: true });
+      return saved;
+    }
+    case 'draft-save': {
+      const episode = draftEpisodeRecord(b.episode);
+      if (existsSync(`content/episodes/${episode.id}.json`) && loadEpisode(episode.id).review === 'archived')
+        return { ok: false };
+      const previous = readDraft(episode.id);
+      const host = b.host === undefined ? previous?.host : b.host;
+      save(draftFile(episode.id), {
+        episode, ...(host ? { host } : {}), updated: Date.now(),
+      });
+      return { ok: true };
+    }
+    case 'draft-load': {
+      const draft = readDraft(b.id);
+      return draft;
+    }
     case 'content-review': {
       if (b.review !== 'checked' && b.review !== 'draft') throw Error('请选择有效的内容审核状态');
       const current = b.episode ?? loadEpisode(b.id);
       if (current.review === 'archived') throw Error('归档期不能修改');
-      return store({ ...current, review: b.review, reviewNote: b.note });
+      const saved = store({ ...current, review: b.review, reviewNote: b.note });
+      rmSync(draftFile(saved.id), { force: true });
+      return saved;
     }
-    case 'archive': return exclusive(() => store({ ...loadEpisode(b.id), review: 'archived' }));
+    case 'archive': return exclusive(() => {
+      const saved = store({ ...loadEpisode(b.id), review: 'archived' });
+      rmSync(draftFile(saved.id), { force: true });
+      return saved;
+    });
     case 'delete': return exclusive(() => {
-      if (loadEpisode(b.id).review === 'archived') throw Error('归档期不能删除');
-      deleteEpisode(b.id); return { ok: true };
+      if (existsSync(`content/episodes/${b.id}.json`) && loadEpisode(b.id).review === 'archived') throw Error('归档期不能删除');
+      if (existsSync(`content/episodes/${b.id}.json`)) deleteEpisode(b.id);
+      rmSync(draftFile(b.id), { force: true });
+      return { ok: true };
     });
     case 'history': return history();
+    case 'discarded': return discardedIdioms();
+    case 'discard': return discardIdiom(b.idiom);
     case 'styles': return listStyles();
     case 'style': return exclusive(() => createStyle(b.style));
     case 'reference': return exclusive(() => ({ id: uploadReference(data(b.data)) }));
@@ -208,15 +332,21 @@ export async function dispatch(action: string, b: any) {
         default: throw Error('未知背景操作');
       }
     }
-    case 'draft': return exclusive(() => draftEpisode(b.episode, b.topic));
+    case 'draft': return exclusive(async () => {
+      const generated = await draftEpisode(b.episode, b.topic);
+      const episode = draftEpisodeRecord(generated);
+      save(draftFile(episode.id), { episode, updated: Date.now() });
+      return generated;
+    });
     case 'question': return exclusive(() => {
       if (!Number.isInteger(b.index) || b.index < 0 || b.index > 4) throw Error('题号无效');
       return draftQuestion(b.episode, b.index, b.idiom);
     });
     case 'storyboard': return exclusive(() => draftStoryboard(b.episode, b.index));
     case 'host-progress': {
-      const e = loadEpisode(b.id);
-      const draft = savedHost(e) ?? null;
+      const e = episodeFor(b.id);
+      const stored = readDraft(b.id);
+      const draft = stored?.host ?? savedHost(e) ?? null;
       return { draft, preview: draft ? restorePreview(e, draft) : null, output: latestExport(e.id) };
     }
     case 'past-scripts': return listEpisodes().filter(e => e.id !== b.id).map(e => {
@@ -224,7 +354,7 @@ export async function dispatch(action: string, b: any) {
       return { id: e.id, opening, closing };
     });
     case 'host-draft': return exclusive(async () => {
-      const e = loadEpisode(b.id);
+      const e = episodeFor(b.id);
       switch (b.mode) {
         case 'sample': return rememberHost(e, 'sample', sampleHost(e));
         case 'current': return rememberHost(e, 'current', hostCopy(e));
@@ -243,14 +373,14 @@ export async function dispatch(action: string, b: any) {
       }
     });
     case 'script': return exclusive(async () => {
-      const e = loadEpisode(b.id);
+      const e = episodeFor(b.id);
       const draft = currentHost(e, b.mode);
       const copy = applyHost(e, b.copy);
       const voiceMode = resolveVoiceMode(draft.mode, b.voiceMode ?? draft.voiceMode);
       return rememberHost(e, draft.mode, hostCopy({ ...copy, ...await draftScript(copy, b.field) }), false, voiceMode);
     });
     case 'host-save': {
-      const e = loadEpisode(b.id);
+      const e = episodeFor(b.id);
       const draft = currentHost(e, b.mode);
       return rememberHost(e, draft.mode, b.copy, true, resolveVoiceMode(draft.mode, b.voiceMode ?? draft.voiceMode));
     }

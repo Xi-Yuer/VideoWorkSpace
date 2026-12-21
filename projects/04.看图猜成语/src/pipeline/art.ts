@@ -16,6 +16,7 @@ import {
 import { hash, json, read, save, validId } from './content';
 import { assertBudget, quote, releaseReservation, reserve } from './budget';
 import { generate, imageModel, SubmissionHttpError, type Source } from '../providers/cloud';
+import { getStyle } from './illustrations';
 import { envPath } from '../environment';
 
 export type ArtItem = {
@@ -161,7 +162,10 @@ function thumbnail(episode: string, it: ArtItem) {
 export function artPublic(id: string, board: ArtBoard, reused = false) {
   let price = 0;
   try {
-    price = imagePrice(source(env.IMAGE_PROVIDER || 'local'));
+    const background = backgroundGeneration(id);
+    price = background.provider === 'bailian'
+      ? quote(background.provider, 'image', { model: background.model })
+      : imagePrice(background.provider);
   } catch {
     price = 0;
   }
@@ -212,6 +216,33 @@ function imagePrice(provider: Source) {
   return quote(provider, 'image');
 }
 
+// Cover backgrounds use the same provider and model as this episode's question illustrations.
+// Episode 1 uses the Bailian style, whose DASHSCOPE_API_KEY is the credential that succeeds.
+function backgroundGeneration(id: string): { provider: Source; model: string } {
+  const configured = source(env.IMAGE_PROVIDER);
+  if (configured === 'local') return { provider: 'local', model: imageModel('local') };
+  let styleId = 'guofeng-v1';
+  for (const file of [`local/workbench/${id}/draft.json`, `content/episodes/${id}.json`]) {
+    if (!validId(id) || !existsSync(file)) continue;
+    try {
+      const raw = json<{ styleId?: unknown; episode?: { styleId?: unknown } }>(file);
+      const candidate = raw.episode?.styleId ?? raw.styleId;
+      if (validId(candidate)) {
+        styleId = candidate;
+        break;
+      }
+    } catch {
+      // Use the saved episode or the default style when this file cannot be read.
+    }
+  }
+  try {
+    const style = getStyle(styleId);
+    return { provider: style.provider, model: style.provider === 'local' ? imageModel('local') : style.model };
+  } catch {
+    return { provider: configured, model: imageModel(configured) };
+  }
+}
+
 export function selectedArt(id: string, theme: string) {
   const board = loadArt(id, theme);
   if (!board.selected) return null;
@@ -249,10 +280,9 @@ export function deleteArt(id: string, theme: string, itemId: string) {
 
 export async function generateArt(id: string, theme: string, prompt?: string, variation = false) {
   if (!validId(id) || id === LIBRARY) throw Error('期号不合法');
-  const provider = source(env.IMAGE_PROVIDER);
+  const { provider, model } = backgroundGeneration(id);
   const text = (prompt ?? loadArt(id, theme).prompt).trim();
   if (!text || text.length > 4000) throw Error('请填写有效的配图提示词');
-  const model = imageModel(provider);
   if (!variation || provider === 'local') {
     const match = matchingArt(theme, provider, model, text);
     if (match) return reuseArt(id, theme, match.item.id);
@@ -286,7 +316,7 @@ export async function generateArt(id: string, theme: string, prompt?: string, va
       throw error;
     }
     try {
-      writeFileSync(rawPath, await generate(provider, 'image', text));
+      writeFileSync(rawPath, await generate(provider, 'image', text, undefined, model));
     } catch (e) {
       if (e instanceof SubmissionHttpError && (e.status === 401 || e.status === 403)) {
         releaseReservation(key, price);
@@ -348,9 +378,9 @@ export function cliArtwork(id: string, theme: string) {
   const selected = selectedArt(id, theme);
   if (selected) return { selected, prompt: selected.prompt };
   const prompt = loadArt(id, theme).prompt;
-  const provider = source(env.IMAGE_PROVIDER);
+  const { provider, model } = backgroundGeneration(id);
   const match =
-    provider === 'local' ? undefined : matchingArt(theme, provider, imageModel(provider), prompt);
+    provider === 'local' ? undefined : matchingArt(theme, provider, model, prompt);
   return {
     prompt,
     selected: match ? { ...match.item, path: match.path } : null,

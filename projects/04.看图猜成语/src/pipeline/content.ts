@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { convert, pinyin, polyphonic, segment } from 'pinyin-pro';
+import { convert } from 'pinyin-pro';
 
 export type Question = {
   id: string;
@@ -68,12 +68,6 @@ export function validId(id: unknown): id is string {
   return typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
 }
 
-const han = (text: string) => text.normalize('NFKC').replace(/[^\p{Script=Han}]/gu, '');
-const pinyinKey = (text: string) =>
-  text.normalize('NFKC').toLowerCase().replace(/u:/g, 'ü').normalize('NFD')
-    .replace(/u\u0308/g, 'v').replace(/[^a-z]/g, '');
-const readings = (text: string) => pinyin(text, { type: 'array', toneSandhi: false });
-
 export function validIdiom(text: unknown): text is string {
   return typeof text === 'string' && /^\p{Unified_Ideograph}{4}$/u.test(text);
 }
@@ -83,72 +77,32 @@ export function object(raw: unknown, label: string): Record<string, unknown> {
   return raw as Record<string, unknown>;
 }
 
-function text(value: unknown, label: string, max: number, allowEmpty = false): string {
+function text(value: unknown, label: string): string {
+  if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw Error(label + '应为文字');
-  const cleaned = value.normalize('NFC').trim();
-  if ((!allowEmpty && !cleaned) || [...cleaned].length > max) throw Error(`${label}须填写且不超过 ${max} 字`);
-  return cleaned;
+  return value.normalize('NFC').trim();
 }
 
 export const maxQuestionEntries = 12;
 
-function entries(value: unknown, label: string, min = 1): string[] {
-  if (!Array.isArray(value) || value.length < min || value.length > maxQuestionEntries)
-    throw Error(label + '应为有效的条目列表');
-  return Array.from(value, v => text(v, label, 100));
+function entries(value: unknown, label: string): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw Error(label + '应为条目列表');
+  return value.flatMap(v => typeof v === 'string' && v.trim() ? [v.normalize('NFC').trim()] : []);
 }
 
-function relatedWords(value: unknown, label: string, idiom: string): string[] {
-  if (!Array.isArray(value) || value.length > 6) throw Error(label + '最多填写六个词语');
-  const words = value.map(word => text(word, label, 8, true)).filter(Boolean);
-  if (words.some(word => word === idiom || !/^\p{Script=Han}{2,8}$/u.test(word)))
-    throw Error(label + '每项须为不同于本题成语的二至八字中文词语');
-  return [...new Set(words)];
-}
-
-function questionPinyin(raw: unknown, idiom: string, label: string): string[] {
-  if (!Array.isArray(raw) || raw.length !== 4) throw Error(label + '拼音应为四个音节');
-  const syllables = Array.from(raw, value => {
-    const syllable = text(value, label + '拼音', 9).toLowerCase().replace(/u:|v/g, 'ü');
-    return /[0-5]$/.test(syllable) ? convert(syllable, { format: 'numToSymbol' }) : syllable;
+function questionPinyin(raw: unknown, label: string): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw Error(label + '拼音应为列表');
+  return raw.flatMap(value => {
+    if (typeof value !== 'string' || !value.trim()) return [];
+    const syllable = value.normalize('NFC').trim().toLowerCase().replace(/u:|v/g, 'ü');
+    return [/[0-5]$/.test(syllable) ? convert(syllable, { format: 'numToSymbol' }) : syllable];
   });
-  const phrase = readings(idiom);
-  const possible = polyphonic(idiom, { type: 'array' });
-  const inDictionary = segment(idiom, { toneSandhi: false }).length === 1;
-  if (syllables.some((v, i) => !/^\p{Script=Latin}+$/u.test(v) ||
-      (v !== phrase[i] && (inDictionary || !possible[i]?.includes(v)))))
-    throw Error(label + '拼音与成语读音不符，请检查声调和多音字');
-  return syllables;
 }
 
-/** Match Han text, equivalents read alike, and Latin/mixed pinyin, ignoring separator and tone variants. */
-export function leaksAnswer(line: string, answer: Pick<Question, 'idiom' | 'pinyin'>): boolean {
-  const chinese = han(line);
-  if (chinese.includes(answer.idiom)) return true;
-  const spoken = readings(chinese).map(pinyinKey);
-  const alternatives = [answer.pinyin, readings(answer.idiom)]
-    .filter(Array.isArray).map(value => value.map(pinyinKey));
-  // Compare whole Han syllables, while accepting unsegmented Latin pinyin and mixed spellings.
-  const mixed = /\p{Script=Latin}/u.test(line) ? pinyinKey(readings(line.normalize('NFKC')).join('')) : '';
-  return alternatives.some(keys => keys.length === 4 && keys.every(Boolean) &&
-    (spoken.some((_, index) => keys.every((key, offset) => spoken[index + offset] === key)) ||
-     mixed.includes(keys.join(''))));
-}
-
-type Answer = Pick<Question, 'idiom' | 'pinyin'>;
-const missingAnswer = (answers: Answer[], value: string) =>
-  answers.every(answer => !validIdiom(answer.idiom) || !leaksAnswer(value, answer));
-
-export function validateSpeech(
-  value: unknown, label: string, max: number, answers: Answer[], options: { empty?: boolean; reads?: string } = {},
-): string {
-  const line = text(value, label, max, options.empty);
-  if (!line && options.empty) return line;
-  if (!missingAnswer(answers, line)) throw Error(label + '泄露本期答案');
-  if (!/^[\p{Script=Han}，。！？、；：…—“”‘’「」『』《》,!?;:.\s]+$/u.test(line) || !han(line) ||
-      /[\r\n]/.test(line) || (options.reads && !line.includes(options.reads)))
-    throw Error(label + '读稿应为可直接朗读的一句中文' + (options.reads ? '，并读出本题成语' : ''));
-  return line;
+export function validateSpeech(value: unknown, label: string, _max?: number, _answers?: unknown, _options?: unknown): string {
+  return text(value, label);
 }
 
 export function validateImageAnswer(raw: unknown, index: number) {
@@ -162,9 +116,7 @@ export function validateImageAnswer(raw: unknown, index: number) {
 export function validateImageDescription(raw: unknown, index: number) {
   const q = object(raw, '题目');
   const label = `第 ${index + 1} 题`;
-  const imagePrompt = text(q.imagePrompt, label + '配图提示词', 1200);
-  if (/\d+\s*[:：x×]\s*\d+|画幅|宽高比|(?:画风|风格|画幅|分辨率)[为是：:]/i.test(imagePrompt))
-    throw Error(label + '配图提示词只写画面内容，不设风格、画幅或分辨率');
+  const imagePrompt = text(q.imagePrompt, label + '配图提示词');
   return {
     imagePrompt,
     requiredElements: entries(q.requiredElements, label + '必备元素'),
@@ -175,76 +127,51 @@ export function validateImageDescription(raw: unknown, index: number) {
 function validateStoryboard(raw: unknown, index: number) {
   const q = object(raw, '分镜');
   const label = `第 ${index + 1} 题`;
-  const layers = text(q.layers, label + '画面层次', 360);
-  if (!/(前景|近景)/.test(layers) || !/中景/.test(layers) || !/(远景|背景)/.test(layers))
-    throw Error(label + '画面层次须说明前景、中景和远景');
+  const layers = text(q.layers, label + '画面层次');
   return {
-    clue: text(q.clue, label + '线索', 100),
-    subjects: text(q.subjects, label + '角色', 250),
-    actions: text(q.actions, label + '动作', 250),
-    setting: text(q.setting, label + '场景', 250),
+    clue: text(q.clue, label + '线索'),
+    subjects: text(q.subjects, label + '角色'),
+    actions: text(q.actions, label + '动作'),
+    setting: text(q.setting, label + '场景'),
     layers, ...validateImageDescription(q, index),
   };
 }
 
-export function validateQuestion(raw: unknown, index: number, useHints = true, otherAnswers: Answer[] = []): Question {
+export function validateQuestion(raw: unknown, index: number): Question {
   const q = object(raw, '题目');
   const label = `第 ${index + 1} 题`;
   const { id, idiom } = validateImageAnswer(q, index);
-  const difficulty = difficulties[index];
-  if (!difficulty || q.difficulty !== difficulty) throw Error(label + '难度须按简单、简单、中等、中等、挑战排列');
-  const pinyin = questionPinyin(q.pinyin, idiom, label);
-  const ownAnswer = { idiom, pinyin };
-  const answers = [ownAnswer, ...otherAnswers];
-  const confusable = entries(q.confusable, label + '易混项', 0);
-  if (confusable.some(word => !validIdiom(word) || word === q.idiom))
-    throw Error(label + '易混项应为不同于答案的四字成语');
+  const difficulty = q.difficulty === '简单' || q.difficulty === '中等' || q.difficulty === '挑战'
+    ? q.difficulty : difficulties[index] ?? '简单';
+  const pinyin = questionPinyin(q.pinyin, label);
+  const confusable = entries(q.confusable, label + '易混项');
   const storyboard = validateStoryboard(q, index);
   const imageId = q.imageId === '' ? undefined : q.imageId;
   if (imageId !== undefined && !validId(imageId)) throw Error(label + '图片编号不合法');
-  const synonyms = q.synonyms === undefined ? undefined : relatedWords(q.synonyms, label + '近义词', idiom);
-  const antonyms = q.antonyms === undefined ? undefined : relatedWords(q.antonyms, label + '反义词', idiom);
-  if (synonyms?.some(word => antonyms?.includes(word))) throw Error(label + '近义词和反义词不能混用');
+  const synonyms = q.synonyms === undefined ? undefined : entries(q.synonyms, label + '近义词');
+  const antonyms = q.antonyms === undefined ? undefined : entries(q.antonyms, label + '反义词');
   return {
     id, idiom, pinyin, difficulty,
-    shortMeaning: validateSpeech(q.shortMeaning, label + '短释义', 50, []),
-    meaning: text(q.meaning, label + '长释义', 260),
-    example: text(q.example, label + '例句', 150),
+    shortMeaning: validateSpeech(q.shortMeaning, label + '短释义'),
+    meaning: text(q.meaning, label + '长释义'),
+    example: text(q.example, label + '例句'),
     ...(synonyms ? { synonyms } : {}),
     ...(antonyms ? { antonyms } : {}),
-    source: text(q.source, label + '出处', 160),
-    sourceNote: text(q.sourceNote, label + '出处备注', 300),
+    source: text(q.source, label + '出处'),
+    sourceNote: text(q.sourceNote, label + '出处备注'),
     ...storyboard,
     confusable,
-    narration: validateSpeech(q.narration, label + '答案朗读', 64,
-      otherAnswers.filter(answer => answer.idiom !== idiom), { reads: idiom }),
-    hint: validateSpeech(q.hint, label + '提示', 64, answers, { empty: true }),
+    narration: validateSpeech(q.narration, label + '答案朗读'),
+    hint: validateSpeech(q.hint, label + '提示'),
     ...(imageId === undefined ? {} : { imageId }),
   };
 }
 
-function similarImage(a: string, b: string): boolean {
-  const left = han(a), right = han(b);
-  if (left === right && left) return true;
-  if (Math.min(left.length, right.length) < 20) return false;
-  const pairs = (s: string) => new Set(Array.from({ length: s.length - 1 }, (_, i) => s.slice(i, i + 2)));
-  const x = pairs(left), y = pairs(right);
-  return 2 * [...x].filter(part => y.has(part)).length / (x.size + y.size) >= 0.82;
-}
-
 export function validateQuestionGroup(items: Question[]): void {
-  const seen = new Set<string>();
   const ids = new Set<string>();
-  for (const [index, q] of items.entries()) {
-    if (ids.has(q.id) || seen.has(q.idiom)) throw Error('本期题号或答案重复');
-    ids.add(q.id); seen.add(q.idiom);
-    if (items.slice(0, index).some(other => similarImage(other.imagePrompt, q.imagePrompt)))
-      throw Error('本期有题目的画面描述相同或过于相似');
-    if (!missingAnswer(items, q.clue) || !missingAnswer(items, q.hint))
-      throw Error('题中线索或提示泄露本期答案');
-    const others = items.filter(other => other !== q);
-    if (!missingAnswer(others, q.narration))
-      throw Error('题中读稿泄露其他题答案');
+  for (const q of items) {
+    if (ids.has(q.id)) throw Error('本期题号重复');
+    ids.add(q.id);
   }
 }
 
@@ -257,27 +184,18 @@ export function validateEpisode(raw: unknown): Episode {
   if (typeof e.countdownSeconds !== 'number' || !Number.isFinite(e.countdownSeconds) ||
       e.countdownSeconds < 1 || e.countdownSeconds > 30) throw Error('倒数须在 1 至 30 秒内');
   if (typeof e.readMeaning !== 'boolean' || typeof e.useHints !== 'boolean') throw Error('释义与提示开关必须明确');
-  const answers = Array.from(e.items, (raw, i) => {
-    const q = object(raw, `第 ${i + 1} 题`);
-    if (!validIdiom(q.idiom)) throw Error(`第 ${i + 1} 题答案须为规范四字成语`);
-    return { idiom: q.idiom, pinyin: questionPinyin(q.pinyin, q.idiom, `第 ${i + 1} 题`) };
-  });
-  const items = Array.from(e.items, (q, i) => validateQuestion(q, i, e.useHints === true,
-    answers.filter((_, n) => n !== i)));
+  const items = Array.from(e.items, (q, i) => validateQuestion(q, i));
   validateQuestionGroup(items);
-  const reviewNote = e.reviewNote === undefined ? undefined : text(e.reviewNote, '核对记录', 800, true);
-  if (e.review === 'checked' && (!reviewNote || items.some(q => /待核|待查/.test(q.source + q.sourceNote))))
-    throw Error('标为已核对前请补核对记录，并处理待核出处');
+  const reviewNote = e.reviewNote === undefined ? undefined : text(e.reviewNote, '核对记录');
   const styleId = e.styleId === '' ? undefined : e.styleId;
   if (styleId !== undefined && !validId(styleId)) throw Error('风格编号不合法');
-  const title = text(e.title, '标题', 100);
-  const caption = text(e.caption, '发布文案', 300);
-  if (!missingAnswer(items, title) || !missingAnswer(items, caption)) throw Error('标题或发布文案泄露本期答案');
+  const title = text(e.title, '标题');
+  const caption = text(e.caption, '发布文案');
   return {
-    id: e.id, title, audience: text(e.audience, '受众', 100), theme: e.theme, review: e.review,
+    id: e.id, title, audience: text(e.audience, '受众'), theme: e.theme, review: e.review,
     ...(reviewNote ? { reviewNote } : {}), items,
-    opening: validateSpeech(e.opening, '开场', 90, items),
-    closing: validateSpeech(e.closing, '片尾', 90, []),
+    opening: validateSpeech(e.opening, '开场'),
+    closing: validateSpeech(e.closing, '片尾'),
     caption, countdownSeconds: e.countdownSeconds, readMeaning: e.readMeaning, useHints: e.useHints,
     ...(styleId === undefined ? {} : { styleId }),
   };
@@ -336,6 +254,11 @@ export function nextEpisodeId() {
   const latestArchived = episodes.reduce((max, { id, review }) =>
     review === 'archived' ? Math.max(max, Number(/^idiom-(\d+)$/.exec(id)?.[1] ?? 0)) : max, 0);
   const used = new Set(episodes.map(({ id }) => id));
+  if (existsSync('local/workbench')) {
+    for (const entry of readdirSync('local/workbench', { withFileTypes: true })) {
+      if (entry.isDirectory() && existsSync(`local/workbench/${entry.name}/draft.json`)) used.add(entry.name);
+    }
+  }
   const issue = (number: number) => `idiom-${String(number).padStart(3, '0')}`;
   let number = latestArchived + 1;
   while (used.has(issue(number))) number += 1;
@@ -346,17 +269,55 @@ export function history(exceptId?: string): HistoryRow[] {
   return listEpisodes().filter(ep => ep.id !== exceptId).flatMap(rows);
 }
 
+const discardedFile = 'local/idiom-discarded.json';
+const generatedFile = 'local/idiom-generated.json';
+
+function readWords(path: string): string[] {
+  if (!existsSync(path)) return [];
+  try {
+    const raw = json(path);
+    return Array.isArray(raw) ? [...new Set(raw.filter(validIdiom))] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function discardedIdioms(): string[] {
+  return readWords(discardedFile);
+}
+
+export function discardIdiom(idiom: unknown): string[] {
+  if (!validIdiom(idiom)) throw Error('请先填写要丢弃的四字成语');
+  const next = [...new Set([...discardedIdioms(), idiom])];
+  save(discardedFile, next);
+  return next;
+}
+
+export function generatedIdioms(): string[] {
+  const words = readWords(generatedFile);
+  if (existsSync('local/workbench')) {
+    for (const entry of readdirSync('local/workbench', { withFileTypes: true })) {
+      const file = `local/workbench/${entry.name}/draft.json`;
+      if (!entry.isDirectory() || !existsSync(file)) continue;
+      try {
+        const draft = json<{ episode?: { items?: { idiom?: unknown }[] } }>(file);
+        for (const item of draft.episode?.items ?? []) if (validIdiom(item?.idiom)) words.push(item.idiom);
+      } catch { /* Skip an unreadable draft. */ }
+    }
+  }
+  return [...new Set([...words, ...listEpisodes().flatMap(ep => ep.items.map(q => q.idiom)).filter(validIdiom)])];
+}
+
+export function rememberGenerated(idioms: unknown[]): void {
+  const next = [...new Set([...readWords(generatedFile), ...idioms.filter(validIdiom)])];
+  save(generatedFile, next);
+}
+
 export function saveEpisode(raw: unknown): Episode {
   const ep = validateEpisode(raw);
   const path = episodePath(ep.id);
   const old = remembered();
-  const episodes = listEpisodes();
-  const prior = episodes.find(item => item.id === ep.id);
-  const used = new Map(episodes.filter(item => item.id !== ep.id).flatMap(rows).map(row => [row.idiom, row.episode]));
-  for (const q of ep.items) {
-    const existing = used.get(q.idiom);
-    if (existing) throw Error(`${q.idiom} 已在往期 ${existing} 使用`);
-  }
+  const prior = listEpisodes().find(item => item.id === ep.id);
   const reusedDeletedId = !prior && old.deleted.includes(ep.id);
   if (reusedDeletedId) save(ledger, {
     used: old.used,

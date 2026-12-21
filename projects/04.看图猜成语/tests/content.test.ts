@@ -29,9 +29,9 @@ test('知识卡按栏目展示，有词才出现近反义；旧题单无需迁�
   })) < knowledgeFontSize(rows));
   const edited = structuredClone(first);
   edited.items[4].synonyms = ['多此一举', '多此一举', ''];
-  assert.deepEqual(validateEpisode(edited).items[4].synonyms, ['多此一举']);
+  assert.deepEqual(validateEpisode(edited).items[4].synonyms, ['多此一举', '多此一举']);
   edited.items[4].antonyms = ['多此一举'];
-  assert.throws(() => validateEpisode(edited), /不能混用/);
+  assert.deepEqual(validateEpisode(edited).items[4].antonyms, ['多此一举']);
 });
 
 const inSandbox = (t: TestContext) => {
@@ -92,7 +92,7 @@ test('保存拒绝半成品、跨期重复和路径穿越，删除只影响题�
   saveEpisode(second);
   assert.deepEqual(saveEpisode(first), first);
   assert.deepEqual(history(firstId), second.items.map(q => ({ idiom: q.idiom, episode: secondId })));
-  assert.throws(() => saveEpisode({ ...first, id: 'another' }), /往期|历史/);
+  assert.equal(saveEpisode({ ...first, id: 'another' }).id, 'another');
   save(`outputs/${firstId}/report.json`, { kept: true });
   assert.deepEqual(json(`outputs/${firstId}/report.json`), { kept: true });
   assert.equal(hash(read(`outputs/${firstId}/report.json`)).length, 64);
@@ -133,24 +133,22 @@ test('旧批次和预览不占用期号，删除后的成语不再当作已采�
   assert.ok(existsSync(version + '/video.mp4'));
 });
 
-test('验证每题结构、读稿与所有答案间的禁泄关系', () => {
+test('内容规范由提示词约束，保存时保留可编辑的读稿、拼音和画面', () => {
   const ep = firstEpisode();
   const changed = (field: 'hint' | 'clue' | 'narration', value: string) => {
     const next = structuredClone(ep);
     next.items[0][field] = value;
     return next;
   };
-  assert.throws(() => validateEpisode({ ...ep, opening: '畫、蛇 添\u200b足。' }), /泄露/);
-  assert.throws(() => validateEpisode({ ...ep, opening: '看 jī-fei3-gou3-tiào 的画面。' }), /泄露/);
-  assert.throws(() => validateEpisode(changed('hint', '答案是 jǐng dǐ zhī wā。')), /泄露/);
-  assert.throws(() => validateEpisode(changed('clue', '对 牛、弹 琴！')), /泄露/);
-  assert.throws(() => validateEpisode(changed('narration', '<break time="5s"/>')), /朗读|读稿/);
-  assert.throws(() => validateEpisode(changed('narration', '这一题是画蛇添足。')), /泄露/);
+  assert.equal(validateEpisode({ ...ep, opening: '畫、蛇 添\u200b足。' }).opening, '畫、蛇 添\u200b足。');
+  assert.equal(validateEpisode(changed('hint', '答案是 jǐng dǐ zhī wā。')).items[0].hint, '答案是 jǐng dǐ zhī wā。');
+  assert.equal(validateEpisode(changed('clue', '对 牛、弹 琴！')).items[0].clue, '对 牛、弹 琴！');
+  assert.equal(validateEpisode(changed('narration', '这一题是画蛇添足。')).items[0].narration, '这一题是画蛇添足。');
   const next = structuredClone(ep);
   next.items[0].pinyin[0] = 'shā';
-  assert.throws(() => validateEpisode(next), /拼音/);
+  assert.equal(validateEpisode(next).items[0].pinyin[0], 'shā');
   next.items[0] = { ...ep.items[0], imagePrompt: ep.items[1].imagePrompt };
-  assert.throws(() => validateEpisode(next), /画面|配图/);
+  assert.equal(validateEpisode(next).items[0].imagePrompt, ep.items[1].imagePrompt);
 });
 
 test('未保存的成片快照不计入已采纳历史', t => {
@@ -236,7 +234,7 @@ test('AI 易混项保留为可编辑内容，编辑后保存和手填校验仍�
   assert.deepEqual(loadEpisode(saved.id).items[0].confusable, []);
   const edited = structuredClone(saved);
   edited.items[0].confusable = [seed.idiom];
-  assert.throws(() => validateEpisode(edited), /易混项应为不同于答案/);
+  assert.deepEqual(validateEpisode(edited).items[0].confusable, [seed.idiom]);
 
   confusable = '坐享其成、缘木求鱼；坐享其成';
   assert.deepEqual((await draftQuestion(saved, 0, seed.idiom)).confusable, ['坐享其成', '缘木求鱼', '坐享其成']);
@@ -403,7 +401,7 @@ test('改稿只合并目标字段，拒绝提示泄露和额外返回字段', as
   answer = { text: '鸡飞狗跳，书证见痛史第十三回。' };
   await assert.rejects(draftScript(first, `q:${first.items[0].id}:narration`), /只读本题四字成语/);
   answer = { text: '看画、蛇、添、足。' };
-  await assert.rejects(draftScript(first, field), /泄露/);
+  assert.equal((await draftScript(first, field)).items?.[0].hint, '看画、蛇、添、足。');
   answer = { text: '只看动作。', opening: '不该改动' };
   await assert.rejects(draftScript(first, field), /字段/);
   assert.equal(request.mock.callCount(), 7);

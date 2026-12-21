@@ -278,9 +278,10 @@ export async function generate(
   kind: 'image' | 'voice',
   text: string,
   speaker?: string,
+  imageModelOverride?: string,
 ) {
   const image = kind === 'image';
-  const model = image ? imageModel(provider) : models[provider].voice;
+  const model = image ? imageModelOverride?.trim() || imageModel(provider) : models[provider].voice;
   const trace = image ? imageTrace('background', provider, model) : undefined;
   if (provider === 'bailian') {
     const host = dashscopeHost();

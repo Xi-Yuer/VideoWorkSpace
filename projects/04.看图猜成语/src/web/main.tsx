@@ -14,7 +14,7 @@ import type { HostCopy, HostDraft, HostMode, VoiceMode } from './host';
 import type { WorkbenchSettings } from './settings';
 import './style.css';
 
-type State = { episodes: Episode[]; styles: Style[]; config: WorkbenchSettings;
+type State = { episodes: Episode[]; drafts: string[]; styles: Style[]; config: WorkbenchSettings;
   demos: Record<string, Record<string, { idiom: string; file: string }>> };
 type Preview = { token: string; movie: Movie; reused: boolean };
 type Result = { dir: string; status: string };
@@ -97,6 +97,7 @@ function App() {
   const [modelSettings, setModelSettings] = useState(false);
   const [search, setSearch] = useState('');
   const [history, setHistory] = useState<{idiom:string;episode:string}[]>();
+  const [discarded, setDiscarded] = useState<string[]>();
   const [busy, setBusy] = useState('');
   const [production, setProduction] = useState<string|null>(null);
   const [error, setError] = useState('');
@@ -136,10 +137,25 @@ function App() {
   useEffect(() => {
     void refresh().then(async s => {
       const last = rememberedEpisode();
-      const found = last && s.episodes.find(e => e.id === last);
-      if (found) await open(found);
+      const found = (last && s.episodes.find(e => e.id === last))
+        ?? (s.drafts.length ? s.episodes.find(e => e.id === s.drafts[0]) : undefined);
+      if (found) await open(found, s.drafts.includes(found.id));
     }).catch(e => setError(e.message));
   }, []);
+  useEffect(() => {
+    if (!episode || episode.review === 'archived' || (!dirty && !hostDirty && snapshot !== '')) return;
+    const body = JSON.stringify({ episode, ...(host ? { host } : {}) });
+    const timer = setTimeout(() => {
+      void api('draft-save', JSON.parse(body)).catch(() => {});
+    }, 300);
+    const flush = () => {
+      void fetch('/api/draft-save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true,
+      }).catch(() => {});
+    };
+    window.addEventListener('pagehide', flush);
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', flush); };
+  }, [episode, host, dirty, hostDirty, snapshot]);
   useEffect(() => {
     let active = true;
     const poll = () => {
@@ -198,10 +214,10 @@ function App() {
     setEpisode(e); setSnapshot(isNew ? '' : JSON.stringify(e)); setTab(0); setIndex(0);
     setReviewNote(e.reviewNote ?? '');
     setTopic(''); setStyleForm(undefined); setHost(undefined); setHostDirty(false); setAudio(undefined); clearPreview();
-    if (!isNew) rememberEpisode(e.id);
+    rememberEpisode(e.id);
     const [images, progress] = await Promise.all([
       api<Illustration[]>('illustrations', {}),
-      isNew ? null : api<{draft: HostDraft | null; preview: Preview | null; output: Result | null}>('host-progress', { id: e.id }),
+      api<{draft: HostDraft | null; preview: Preview | null; output: Result | null}>('host-progress', { id: e.id }),
     ]);
     setGallery(images);
     if (progress?.draft) setHost(progress.draft);
@@ -415,9 +431,9 @@ function App() {
       {messages}
       <ul className="episode-list">{[...(state?.episodes ?? [])].reverse().map(e => <li key={e.id}>
         <button type="button" className="episode-main" title={e.title} disabled={Boolean(busy)}
-          onClick={() => work('读取本期素材…', () => open(e))}>
+          onClick={() => work('读取本期素材…', () => open(e, state?.drafts.includes(e.id)))}>
           <b>{issue(e.id)}</b>
-          <span className={'status ' + e.review}>{statusNames[e.review]}</span>
+          <span className={'status ' + e.review}>{state?.drafts.includes(e.id) ? '未保存' : statusNames[e.review]}</span>
           <em>{e.items.map(q => q.idiom).filter(Boolean).join('、') || '（空题单）'}</em>
         </button>
         {e.review !== 'archived' && <div className="episode-actions">
@@ -482,8 +498,16 @@ function App() {
                 {text('带声调拼音（空格分隔）',q.pinyin.join(' '),pinyin=>replace(index,{pinyin:pinyin.split(/\s/)}))}
               </div>
               <div className="tools wrap">{btn('AI 补全本题',()=>modelGenerate(index,true),false,!q.idiom)}
-                {btn('AI 换一题',()=>modelGenerate(index,false))}</div>
-              <details open id="question-storyboard"><summary>释义、出处与分镜</summary>
+                {btn('AI 换一题',()=>modelGenerate(index,false))}
+                {btn('丢弃这个成语',()=>work('记录丢弃的成语…', async () => {
+                  if (!q.idiom.trim()) throw Error('请先填写要丢弃的成语');
+                  if (!confirm(`丢弃「${q.idiom}」？之后生成新成语时会把这个成语交给 AI，要求不再生成。`)) return;
+                  const list = await api<string[]>('discard', { idiom: q.idiom });
+                  setDiscarded(list);
+                  replace(index, { ...initialQuestion(index), id: q.id });
+                  setNotice(`已丢弃「${q.idiom}」。后续生成会避开它，可用「AI 换一题」补上新题。`);
+                }),false,!q.idiom.trim())}</div>
+              <details id="question-storyboard"><summary>释义、出处与分镜</summary>
                 <div className="pair">{fields.map(([key,label])=>text(label,q[key],v=>replace(index,{[key]:v}),true))}</div>
                 <div className="pair">{([['synonyms','近义词'], ['antonyms','反义词']] as const).map(([key,label]) =>
                   text(`${label}（用顿号分隔，没有就留空）`,(q[key] ?? []).join('、'),v=>replace(index,{[key]:v.split(/[、，,;\n；]/)})))}</div>
@@ -706,6 +730,15 @@ function App() {
         </div>
         {history && <div className="history-list">{history.filter(h => `${h.idiom} ${h.episode}`.includes(search.trim())).map(h =>
           <span key={h.episode+h.idiom}>{h.idiom} · {issue(h.episode)}</span>)}</div>}
+      </section>
+      <section>
+        <h3>已丢弃的成语</h3>
+        <div className="tools wrap">
+          {btn('读取丢弃记录', () => work('读取丢弃记录…', async () => setDiscarded(await api('discarded', {}))))}
+        </div>
+        {discarded && <div className="history-list">{discarded.length
+          ? discarded.map(idiom => <span key={idiom}>{idiom}</span>)
+          : <span>还没有丢弃的成语。</span>}</div>}
       </section>
       <section>
         <h3>批量导出</h3>
