@@ -287,9 +287,6 @@ function QuestionBoard({
           opacity: n <= index ? 1 : .24,
         }} />)}
       </div>
-      <div style={{ ...row(478), fontSize: 35, letterSpacing: 4, color: t.accent }}>
-        第 {String(index + 1).padStart(2, '0')} / {String(count).padStart(2, '0')} 题
-      </div>
       <div style={{
         ...row(552), fontSize: 47, letterSpacing: 4, opacity: Math.abs(1 - 2 * timerExit),
         transform: `translateY(${12 * (showRevealLabel ? 1 - timerExit : -timerExit)}px)`,

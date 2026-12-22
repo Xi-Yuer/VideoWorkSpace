@@ -112,7 +112,7 @@ export function partPose(layout: Layout, index: number, move: number, theme: Pic
   const glyph = glyphSize(theme.size);
   const clue = clueSize(theme.size);
   // Before the answer appears, leave more space between the separated parts and their grids.
-  const startX = (index - (target.length - 1) / 2) * (clue + theme.gap * 2.8);
+  const startX = (index - (target.length - 1) / 2) * (clue + theme.gap * 8);
   const horizontal = layout === 'lr' || layout === 'lr3';
   return {
     // On stacked layouts, open vertical space before drawing the pieces toward the same column.
