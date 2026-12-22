@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, staticFile, useCurrentFrame, useDelayRender } from 'remotion';
 import {
   clueSize, countdownExitProgress, countdownValue, glyphSize, openingEnd, partPose, revealProgress,
-  type Movie, type Scene, type Theme,
+  type GlyphParts, type Movie, type Scene, type StrokeGroup, type Theme,
 } from '../timeline';
+import { alignOutline, polygon } from './morph';
 import '@fontsource/noto-serif-sc/700.css';
 import '@fontsource/eb-garamond/600.css';
 
@@ -134,6 +135,133 @@ function RiceGrid({ size, theme: t, opacity = 1 }: { size: number; theme: Theme;
   );
 }
 
+// Make Me a Hanzi coordinates: x runs from 0 to 1024 and y points upward, roughly from -124 to 900.
+const sourceCenterX = 512;
+const sourceCenterY = 388;
+
+function blend(from: string, to: string, amount: number) {
+  const parse = (color: string) => /^#([0-9a-f]{6})$/i.exec(color)?.[1];
+  const a = parse(from);
+  const b = parse(to);
+  if (!a || !b) return amount < 1 ? from : to;
+  const channel = (index: number) => {
+    const start = parseInt(a.slice(index * 2, index * 2 + 2), 16);
+    const end = parseInt(b.slice(index * 2, index * 2 + 2), 16);
+    return Math.round(start + (end - start) * amount).toString(16).padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(1)}${channel(2)}`;
+}
+
+function groupCenter(group: StrokeGroup): [number, number] {
+  const [minX, minY, maxX, maxY] = group.bounds;
+  return [(minX + maxX) / 2, (minY + maxY) / 2];
+}
+
+type Point = [number, number];
+
+function toScreen(point: Point, center: Point, scale: number, place: Point): Point {
+  return [
+    place[0] + (point[0] - center[0]) * scale,
+    place[1] - (point[1] - center[1]) * scale,
+  ];
+}
+
+/**
+ * Before the answer, show each part as the character written on its own.
+ * While the parts move together, each stroke changes into the shape it has inside the answer.
+ */
+function StrokeParts({
+  glyph, layout, move, boardSize, theme: t,
+}: { glyph: GlyphParts; layout: Scene['layout']; move: number; boardSize: number; theme: Theme }) {
+  const size = glyphSize(t.size);
+  const finalScale = size / 1024;
+  const grid = clueSize(t.size) * 1.44;
+  const room = grid * 0.76;
+  const horizontal = layout === 'lr' || layout === 'lr3';
+  const travelX = horizontal ? move : move * move;
+  const travelY = 1 - (1 - move) ** 2;
+  const color = blend(t.accent, t.title, move);
+  const origin = boardSize / 2;
+  const outlines = useMemo(() => glyph.groups.map((group) => {
+    const own = group.standalone;
+    if (!own || own.strokes.length !== group.strokes.length) return null;
+    return group.strokes.map((target, stroke) => alignOutline(own.strokes[stroke], target));
+  }), [glyph]);
+
+  return (
+    <svg width={boardSize} height={boardSize} aria-hidden="true"
+      style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
+      {glyph.groups.map((group, index) => {
+        const own = group.standalone;
+        const shown = own ?? group;
+        const [minX, minY, maxX, maxY] = shown.bounds;
+        const [cx, cy] = groupCenter(group);
+        const [sx, sy] = groupCenter(shown);
+        const startScale = Math.min(room / Math.max(1, maxX - minX), room / Math.max(1, maxY - minY));
+        const start = partPose(layout, index, 0, t);
+        const startPlace: Point = [origin + start.x, origin + start.y];
+        const endPlace: Point = [
+          origin + (cx - sourceCenterX) * finalScale,
+          origin - (cy - sourceCenterY) * finalScale,
+        ];
+        const place: Point = [
+          startPlace[0] + (endPlace[0] - startPlace[0]) * travelX,
+          startPlace[1] + (endPlace[1] - startPlace[1]) * travelY,
+        ];
+        const scale = startScale + (finalScale - startScale) * move;
+        const targetTransform = `translate(${place[0]} ${place[1]}) scale(${scale} ${-scale}) translate(${-cx} ${-cy})`;
+        const ownTransform = `translate(${place[0]} ${place[1]}) scale(${scale} ${-scale}) translate(${-sx} ${-sy})`;
+        const pairs = outlines[index];
+        const morphing = !!own && !!pairs && pairs.every((pair) => pair);
+
+        if (!own || move >= 1) {
+          return (
+            <g key={index} fill={color} transform={targetTransform}>
+              {group.strokes.map((d, stroke) => <path key={stroke} d={d} />)}
+            </g>
+          );
+        }
+        if (move <= 0) {
+          return (
+            <g key={index} fill={color} transform={ownTransform}>
+              {own.strokes.map((d, stroke) => <path key={stroke} d={d} />)}
+            </g>
+          );
+        }
+        if (!morphing || !pairs) {
+          return (
+            <g key={index} fill={color}>
+              <g opacity={1 - move} transform={ownTransform}>
+                {own.strokes.map((d, stroke) => <path key={stroke} d={d} />)}
+              </g>
+              <g opacity={move} transform={targetTransform}>
+                {group.strokes.map((d, stroke) => <path key={stroke} d={d} />)}
+              </g>
+            </g>
+          );
+        }
+        const ownScale = startScale;
+        return (
+          <g key={index} fill={color}>
+            {pairs.map((pair, stroke) => {
+              if (!pair) return null;
+              const points = pair.target.map((target, point) => {
+                const from = toScreen(pair.source[point], [sx, sy], ownScale, startPlace);
+                const to = toScreen(target, [cx, cy], finalScale, endPlace);
+                return [
+                  from[0] + (to[0] - from[0]) * move,
+                  from[1] + (to[1] - from[1]) * travelY,
+                ] as Point;
+              });
+              return <path key={stroke} d={polygon(points)} />;
+            })}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function QuestionBoard({
   scene: q, index, count, frame, theme: t,
 }: { scene: Scene; index: number; count: number; frame: number; theme: Theme }) {
@@ -173,6 +301,19 @@ function QuestionBoard({
           <RiceGrid size={boardSize} theme={t} />
         </div>
       )}
+      {q.glyph && q.glyph.groups.length === q.parts.length ? (
+        <div style={layer}>
+          {cardOpacity > 0 && q.parts.map((_, i) => {
+            const { x, y } = partPose(q.layout, i, 0, t);
+            return (
+              <div key={i} style={at(boardSize / 2 + x, boardSize / 2 + y)}>
+                <RiceGrid size={partSize * 1.44} theme={t} opacity={cardOpacity} />
+              </div>
+            );
+          })}
+          <StrokeParts glyph={q.glyph} layout={q.layout} move={move} boardSize={boardSize} theme={t} />
+        </div>
+      ) : <>
       {!complete && (
         <div style={{ ...layer, maskImage: mix > 0 ? mask('transparent', '#000') : undefined }}>
           {q.parts.map((part, i) => {
@@ -191,6 +332,7 @@ function QuestionBoard({
           <span style={{ ...at('50%', '50%'), color: t.title, fontSize: size, lineHeight: 1 }}>{q.answer}</span>
         </div>
       )}
+      </>}
       {(timer !== null || (frame >= q.reveal && timerExit < 1)) &&
         <Timer value={timer ?? 1} exit={timerExit} exiting={timer === null} theme={t} />}
       {complete && <AnswerDetails scene={q} theme={t} />}

@@ -22,6 +22,14 @@ export type Theme = {
 };
 
 export type Question = Character;
+/** Strokes of one component, taken from the answer glyph. Bounds are [minX, minY, maxX, maxY] in source coordinates, with y pointing up. */
+export type StrokeGroup = {
+  strokes: string[];
+  bounds: [number, number, number, number];
+  /** The same part written on its own, shown before the parts move together. */
+  standalone?: { strokes: string[]; bounds: [number, number, number, number] };
+};
+export type GlyphParts = { groups: StrokeGroup[] };
 /** Ranges are half-open; answerShown is the first frame with the finished glyph and its details. */
 export type Scene = Character & {
   start: number;
@@ -30,6 +38,8 @@ export type Scene = Character & {
   answerShown: number;
   answerVoice: number;
   end: number;
+  /** Present when the answer's strokes can be grouped into this question's parts. */
+  glyph?: GlyphParts | null;
 };
 export type Line =
   | { kind: 'opening'; text: string }

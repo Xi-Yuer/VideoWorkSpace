@@ -9,7 +9,7 @@ import { character, clue, han, layouts, meaningLimit, questionCount, text, type 
 import { Quiz } from '../components/Quiz';
 import type { Episode } from '../pipeline/content';
 import { defaultQuality, profiles, type Quality } from '../quality';
-import { defaultLines, fps, timeline, type Movie, type Theme } from '../timeline';
+import { defaultLines, fps, timeline, type GlyphParts, type Movie, type Theme } from '../timeline';
 import {
   Feedback, Modal, SettingsPanel, providers,
   type Notice, type Settings, type SettingsPatch,
@@ -163,6 +163,39 @@ function App() {
     if (!item) return false;
     try { knownItem(item); return true; } catch { return false; }
   }).length ?? 0;
+  const [glyphs, setGlyphs] = useState<Record<string, GlyphParts | null>>({});
+  const glyphQuestions = useMemo(() => {
+    const questions: Character[] = [];
+    for (const slot of previewSlots ?? []) {
+      if (!slot) continue;
+      try { questions.push(knownItem(slot)); } catch { /* incomplete questions have no stroke groups yet */ }
+    }
+    return questions;
+  }, [previewSlots]);
+  const glyphRequestKey = JSON.stringify(glyphQuestions.map(({ answer, parts, layout }) => [answer, parts, layout]));
+
+  useEffect(() => {
+    if (page !== 'editor' || !glyphQuestions.length) return;
+    const missing = glyphQuestions.filter((item) => !(JSON.stringify([item.answer, item.parts, item.layout]) in glyphs));
+    if (!missing.length) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api<{ glyphs: { key: string; glyph: GlyphParts | null }[] }>('glyphs', { questions: missing }, controller.signal)
+        .then(({ glyphs: received }) => {
+          setGlyphs((previous) => {
+            const next = { ...previous };
+            for (const item of received) next[item.key] = item.glyph;
+            return next;
+          });
+        })
+        .catch(() => { /* the preview keeps the font-based combination if stroke groups cannot be loaded */ });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [page, glyphRequestKey, glyphQuestions, glyphs]);
+
   const mock = useMemo<Movie | null>(() => {
     if (!active || !theme) return null;
     try {
@@ -175,9 +208,13 @@ function App() {
       }
       const lines = defaultLines(questions);
       const times = timeline(questions, lines.map(({ text }) => Math.max(fps, [...text].length * 6)), undefined, lines);
-      return { ...times, sound: '', bg: mockBackground ?? '', theme: theme.theme, issue: selected.match(/\d+$/)?.[0] ?? selected };
+      const scenes = times.scenes.map((scene) => ({
+        ...scene,
+        glyph: glyphs[JSON.stringify([scene.answer, scene.parts, scene.layout])] ?? null,
+      }));
+      return { ...times, scenes, sound: '', bg: mockBackground ?? '', theme: theme.theme, issue: selected.match(/\d+$/)?.[0] ?? selected };
     } catch { return null; }
-  }, [active, selected, theme, mockBackground, previewSlots]);
+  }, [active, selected, theme, mockBackground, previewSlots, glyphs]);
   const mockScene = mock?.scenes[mock.scenes.length === questionCount ? focus : 0];
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { defaultLines, timeline, type Movie } from '../timeline';
+import { withGlyphs } from './glyphs';
 import type { Quality } from '../quality';
 import { projectArtwork } from './art';
 import { hash, type Project } from './content';
@@ -14,9 +15,9 @@ export async function makeCover(p: Project, quality: Quality) {
   const bg = `generated/${pictureId}.png`;
   const lines = defaultLines(p.questions);
   const times = timeline(p.questions, lines.map(() => 1), undefined, lines);
-  const movie: Movie = {
+  const movie: Movie = withGlyphs({
     ...times, sound: '', bg, theme: p.theme, issue: p.raw.id.match(/\d+$/)?.[0] ?? p.raw.id,
-  };
+  });
   const key = signatureFor(hash(JSON.stringify([pictureId, movie.issue, p.theme, p.questions])), quality);
   const dir = `outputs/covers/${p.raw.id}`;
   const file = `${dir}/${key}.jpg`;

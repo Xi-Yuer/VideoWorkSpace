@@ -7,6 +7,7 @@ import { generate, imageModel, models, voiceSpeaker, type Source } from '../prov
 import { pcm, mix } from './sound';
 import { closingLimit, localScript, openingLimit, type Script } from '../script';
 import { timeline, type Movie } from '../timeline';
+import { withGlyphs } from './glyphs';
 
 const env = process.env;
 function source(s = 'local'): Source {
@@ -219,6 +220,9 @@ function materialKey(p: Project, assets: Assets, materials: ReturnType<typeof cu
     p.questions,
     read('src/timeline.ts'),
     read('src/pipeline/sound.ts'),
+    read('src/components/Quiz.tsx'),
+    read('src/pipeline/glyphs.ts'),
+    existsSync('data/glyphs/decomposition.json') ? read('data/glyphs/decomposition.json') : '',
   ]));
 }
 
@@ -258,13 +262,13 @@ export async function prepare(p: Project, assets: Assets) {
   const key = materialKey(p, assets, materials);
   const sound = 'generated/' + key + '.wav';
   const sequence = mix(p.questions, clips, p.theme, 'public/' + sound, assets.script.lines);
-  const movie: Movie = {
+  const movie: Movie = withGlyphs({
     ...sequence,
     bg: bgName,
     sound,
     theme: p.theme,
     issue: p.raw.id.match(/\d+$/)?.[0] ?? p.raw.id,
-  };
+  });
   const propsFile = '.cache/' + key + '.json';
   save(propsFile, { movie, materials, voice: assets.voice, image: assets.image, model: assets.script.model });
   return { movie, propsFile, materials, key };

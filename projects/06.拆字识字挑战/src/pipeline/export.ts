@@ -253,6 +253,8 @@ function renderInputs(): [string, string][] {
     'src/pipeline/sound.ts',
     'src/pipeline/export.ts',
     'src/pipeline/frame-check.ts',
+    'src/pipeline/glyphs.ts',
+    ...(existsSync('data/glyphs/decomposition.json') ? ['data/glyphs/decomposition.json'] : []),
     'public/brand/xiaoshan-zhishi.png',
     'package-lock.json',
   ].sort().map((file) => [file, hash(readFileSync(file))]);

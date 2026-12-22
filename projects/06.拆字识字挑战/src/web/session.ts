@@ -4,6 +4,7 @@ import { deepSeek, suggest } from '../providers/characters';
 import { cachedAssetKey, planAssets, prepare, reserve } from '../pipeline/assets';
 import { archiveEpisode, deleteEpisode, episodes, hash, json, load, nextId, read, save, saveEpisode, themes, usedQuestions, validId, type Project } from '../pipeline/content';
 import { artAction, artBoard, projectArtwork } from '../pipeline/art';
+import { glyphRequest } from '../pipeline/glyphs';
 import { makeCover } from '../pipeline/cover';
 import { deliver } from '../pipeline/export';
 import { acquireLock, releaseLock } from '../pipeline/lock';
@@ -42,6 +43,8 @@ function mediaPlan(p: Project, offline: boolean) {
     episode, p.theme, p.questions, offline, assets.script.lines,
     assets.files.map(({ key, provider }) => [key, provider]),
     read('src/timeline.ts'), read('src/pipeline/sound.ts'),
+    read('src/components/Quiz.tsx'), read('src/pipeline/glyphs.ts'),
+    existsSync('data/glyphs/decomposition.json') ? read('data/glyphs/decomposition.json') : '',
   ]));
   return { assets, fingerprint };
 }
@@ -147,6 +150,8 @@ export function dispatch(path: string, body: Record<string, unknown>) {
         return artAction(id, theme, body);
       });
     }
+    case '/api/glyphs':
+      return { glyphs: glyphRequest(body.questions) };
     case '/api/library':
       return { library: library.decide(body.item, body.status) };
     case '/api/suggest':
