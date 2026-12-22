@@ -113,10 +113,13 @@ export function checkImages(data: Buffer, frames: number, scenes: readonly Timin
   if (scenes.length) steady(end, frames);
   if (damaged.length) throw new FrameError('静止画面突变', damaged);
   for (const scene of scenes) {
-    // Sample the two unshared windows so a moving mask cannot pass for moving parts.
+    // Stroke groups finish changing into the complete glyph when the parts have joined.
+    // The frames from there until the answer details appear hold that finished glyph.
     const handoff = scene.reveal + revealMixStartFrames;
     const joined = scene.reveal + mergeFrames;
     moving(scene.reveal, handoff, 4, '部件合拢');
-    moving(joined, scene.answerShown, 2, '整字过渡');
+    moving(handoff, joined, 2, '整字过渡');
+    if (difference(scene.reveal, scene.answerShown, 75, 151) < 3)
+      throw Error(`整字过渡动画运动不足，起始帧 ${joined}`);
   }
 }

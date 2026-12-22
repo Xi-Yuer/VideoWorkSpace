@@ -175,9 +175,11 @@ export async function verifyExport(file: string, movie: Movie, profile: Quality)
   try {
     return inspect(file, movie.frames, profile, movie.scenes, movie.cues);
   } catch (error) {
-    // Bound the number of simultaneous 4K overlay inputs. Fail closed on
-    // widespread damage or timing errors instead of masking a broken render.
-    if (!(error instanceof FrameError) || error.indices.length > maxRepairs) throw error;
+    // Scattered capture faults can exceed the old limit of 8 frames.
+    // Repaint those frames from the original timeline, and still reject
+    // damage that covers a large share of the video or fails the recheck.
+    const repairLimit = Math.max(maxRepairs, Math.floor(movie.frames * 0.05));
+    if (!(error instanceof FrameError) || error.indices.length > repairLimit) throw error;
     console.warn(error.message + '，按原时间轴重绘并复检');
     const inputs: string[] = [];
     const filters: string[] = [];
@@ -230,10 +232,14 @@ export async function verifyExport(file: string, movie: Movie, profile: Quality)
       '+faststart',
       fixed,
     ]);
-    const quality = inspect(fixed, movie.frames, profile, movie.scenes, movie.cues);
-    renameSync(fixed, file);
-    for (const n of error.indices) rmSync(file + '.' + n + '.png');
-    return { ...quality, repairedFrames: error.indices };
+    try {
+      const quality = inspect(fixed, movie.frames, profile, movie.scenes, movie.cues);
+      renameSync(fixed, file);
+      return { ...quality, repairedFrames: error.indices };
+    } finally {
+      rmSync(fixed, { force: true });
+      for (const n of error.indices) rmSync(file + '.' + n + '.png', { force: true });
+    }
   }
 }
 

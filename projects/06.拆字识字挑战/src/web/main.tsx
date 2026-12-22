@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Player, type PlayerRef } from '@remotion/player';
 import {
-  Archive, ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Clapperboard, Feather,
+  Archive, ArrowDown, ArrowLeft, ArrowUp, Check, ChevronLeft, ChevronRight, Clapperboard, Feather,
   FileText, Layers, LoaderCircle, MonitorPlay, Play, Plus, RefreshCw, Save, Settings2, Sparkles, Trash2, Volume2, X,
 } from 'lucide-react';
 import { character, clue, han, layouts, meaningLimit, questionCount, text, type Character, type Layout } from '../character';
 import { Quiz } from '../components/Quiz';
 import type { Episode } from '../pipeline/content';
 import { defaultQuality, profiles, type Quality } from '../quality';
-import { defaultLines, fps, timeline, type GlyphParts, type Movie, type Theme } from '../timeline';
+import { fps, timeline, type GlyphParts, type Movie, type Theme } from '../timeline';
+import { closingLimit, hostLine, hostLines, openingLimit } from '../script';
 import {
   Feedback, Modal, SettingsPanel, providers,
   type Notice, type Settings, type SettingsPatch,
@@ -86,9 +87,12 @@ function draftEpisode(draft: Draft): Episode {
     if (!reviewNote) throw Error('标记已核前须填写校对说明');
     if (items.some(({ source }) => /待核|待补|未核/.test(source))) throw Error('请先核对各题出处、拆分、读音和释义');
   }
+  const opening = hostLine(draft.opening, 'opening');
+  const closing = hostLine(draft.closing, 'closing');
   return {
     id: draft.id, title: text(draft.title, 36, '标题'), theme: draft.theme, review: draft.review,
-    ...(reviewNote ? { reviewNote } : {}), items,
+    ...(reviewNote ? { reviewNote } : {}),
+    ...(opening ? { opening } : {}), ...(closing ? { closing } : {}), items,
   };
 }
 
@@ -105,6 +109,7 @@ function hasConflict(slots: Draft['slots'], item: Character, skip = -1) {
 
 const snapshot = (episode: Episode) => JSON.stringify([
   episode.id, episode.title, episode.theme, episode.review, episode.reviewNote ?? '',
+  episode.opening ?? '', episode.closing ?? '',
   episode.items.map(({ answer, parts, layout, pinyin, meaning, source, words }) => [answer, parts, layout, pinyin, meaning, source, words]),
 ]);
 const previewId = (version: string, offline: boolean) => `${version}:${offline}`;
@@ -206,7 +211,7 @@ function App() {
           questions = previewSlots.map((slot) => slot ? knownItem(slot) : item);
         } catch { /* use single-question mode if another slot is still being edited */ }
       }
-      const lines = defaultLines(questions);
+      const lines = hostLines(questions, draft.opening, draft.closing);
       const times = timeline(questions, lines.map(({ text }) => Math.max(fps, [...text].length * 6)), undefined, lines);
       const scenes = times.scenes.map((scene) => ({
         ...scene,
@@ -214,7 +219,7 @@ function App() {
       }));
       return { ...times, scenes, sound: '', bg: mockBackground ?? '', theme: theme.theme, issue: selected.match(/\d+$/)?.[0] ?? selected };
     } catch { return null; }
-  }, [active, selected, theme, mockBackground, previewSlots, glyphs]);
+  }, [active, selected, theme, mockBackground, previewSlots, glyphs, draft?.opening, draft?.closing]);
   const mockScene = mock?.scenes[mock.scenes.length === questionCount ? focus : 0];
 
   useEffect(() => {
@@ -389,21 +394,28 @@ function App() {
     changeDraft({ ...draft, review });
   }
 
+  async function persistDraft(current: Draft) {
+    const episode = draftEpisode(current);
+    const { episode: next } = await api<{ episode: Episode }>('save', { episode, create: current.create });
+    setData((previous) => previous && ({
+      ...previous,
+      episodes: [...previous.episodes.filter(({ id }) => id !== next.id), next],
+    }));
+    setDrafts((previous) => {
+      if (previous[current.id] !== current) return previous;
+      const remaining = { ...previous };
+      delete remaining[current.id];
+      return remaining;
+    });
+    setSelected(next.id);
+    return next;
+  }
+
   function save() {
     if (!draft || archived) return;
+    const current = draft;
     void perform('保存题单…', async () => {
-      const episode = draftEpisode(draft);
-      const { episode: next } = await api<{ episode: Episode }>('save', { episode, create: draft.create });
-      setData((previous) => previous && ({
-        ...previous,
-        episodes: [...previous.episodes.filter(({ id }) => id !== next.id), next],
-      }));
-      setDrafts((previous) => {
-        const remaining = { ...previous };
-        delete remaining[draft.id];
-        return remaining;
-      });
-      setSelected(next.id);
+      const next = await persistDraft(current);
       setNotice({ kind: 'note', text: `${issue(next.id)}已保存 · ${reviewLabel[next.review]}` });
     });
   }
@@ -542,6 +554,37 @@ function App() {
     });
   }
 
+  function generateHost(kind: 'both' | 'opening' | 'closing') {
+    if (!draft || archived || !data?.settings.deepseekReady) return;
+    const original = draft;
+    const label = kind === 'opening' ? '开场白' : kind === 'closing' ? '结束语' : '开场白和结束语';
+    void perform(`AI 生成${label}…`, async () => {
+      const questions = original.slots.map((item, index) => {
+        try {
+          if (!item) throw Error('尚未填题');
+          return knownItem(item);
+        } catch (error) {
+          throw Error(`第 ${index + 1} 题：${failure(error)}`);
+        }
+      });
+      const response = await api<{ opening?: string; closing?: string }>('host', {
+        kind, questions, opening: original.opening ?? '', closing: original.closing ?? '',
+      });
+      setDrafts((previous) => {
+        const current = previous[original.id] ?? original;
+        return {
+          ...previous,
+          [original.id]: {
+            ...current,
+            ...(response.opening ? { opening: response.opening } : {}),
+            ...(response.closing ? { closing: response.closing } : {}),
+          },
+        };
+      });
+      setNotice({ kind: 'note', text: `已生成${label}，请核对后保存。` });
+    });
+  }
+
   function saveSettings(patch: SettingsPatch) {
     void perform('保存模型设置…', async () => {
       const { settings } = await api<{ settings: Settings }>('settings', patch);
@@ -563,11 +606,16 @@ function App() {
   }
 
   function synthesize() {
-    if (!saved || dirty) return;
-    void perform('合成有声预览…', async () => {
+    if (!draft || (archived && !saved)) return;
+    const current = draft;
+    const needsSave = !saved || dirty;
+    void perform(needsSave && !archived ? '保存题单并合成有声预览…' : '合成有声预览…', async () => {
+      const episode = needsSave && !archived ? await persistDraft(current) : saved;
+      if (!episode) throw Error('请先保存题单');
       previewRevision.current += 1;
-      const response = await api<Omit<Prepared, 'offline'>>('preview', { id: saved.id, offline });
-      setPreviews((previous) => ({ ...previous, [modeKey]: { ...response, offline } }));
+      const response = await api<Omit<Prepared, 'offline'>>('preview', { id: episode.id, offline });
+      const key = previewId(snapshot(episode), offline);
+      setPreviews((previous) => ({ ...previous, [key]: { ...response, offline } }));
       setPreviewView('full');
       setProductionNotice({ kind: 'note', text: '有声预览已就绪。点击预览播放器播放，检查声音与画面。' });
       previewColumn.current?.scrollIntoView({ block: 'nearest' });
@@ -756,15 +804,47 @@ function App() {
                   </fieldset>
                 </section>
               </fieldset>
+              <div className="step-actions">
+                <button className="button primary" type="button" disabled={locked} onClick={() => setStep('script')}>下一步：主持台词 <ChevronRight /></button>
+              </div>
               </>}
               {step === 'script' && <section className="panel panel-body">
-                <div className="panel-heading"><h2>本期主持台词</h2></div>
-                <p className="hint">倒数时没有答案口播。完整字出现后，按题序朗读答案和释义。修改题单后台词会同步更新。</p>
+                <div className="panel-heading">
+                  <h2>本期主持台词</h2>
+                  <div className="inline-actions">
+                    <button className="text-button" type="button" disabled={!dirty || archived || locked} onClick={save}><Save /> 保存题单</button>
+                    <button className="button primary small-button" type="button" disabled={locked || archived || !data.settings.deepseekReady} onClick={() => generateHost('both')}><Sparkles /> AI 生成开场白和结束语</button>
+                  </div>
+                </div>
+                <p className="hint">开场白显示在开场画面，结束语显示在结尾画面，并在对应位置朗读。建议开场白不超过 {openingLimit} 字，结束语不超过 {closingLimit} 字，并使用简短的中文句子和中文标点。留空时使用原来的固定文字，且不朗读这两句。生成会调用 DeepSeek。</p>
+                <fieldset disabled={locked || archived} style={{ border: 0, padding: 0, margin: 0 }}>
+                  <label className="field">
+                    <span>开场白 <small>{[...(draft.opening ?? '')].length} / {openingLimit}</small></span>
+                    <div className="host-line">
+                      <input value={draft.opening ?? ''} placeholder="看部件，猜汉字" onChange={(event) => changeDraft({ ...draft, opening: event.target.value })} />
+                      <button className="button secondary small-button" type="button" disabled={!data.settings.deepseekReady} onClick={() => generateHost('opening')}><RefreshCw /> 换开场白</button>
+                    </div>
+                  </label>
+                  <label className="field">
+                    <span>结束语 <small>{[...(draft.closing ?? '')].length} / {closingLimit}</small></span>
+                    <div className="host-line">
+                      <input value={draft.closing ?? ''} placeholder="你答对了几题？" onChange={(event) => changeDraft({ ...draft, closing: event.target.value })} />
+                      <button className="button secondary small-button" type="button" disabled={!data.settings.deepseekReady} onClick={() => generateHost('closing')}><RefreshCw /> 换结束语</button>
+                    </div>
+                  </label>
+                </fieldset>
+                <p className="hint">倒数时没有答案口播。完整字出现后，按题序朗读答案和释义。修改题单后答案台词会同步更新。</p>
                 <ol className="script-lines">{draft.slots.map((item, index) => <li key={index}><span>第 {index + 1} 题</span>{item?.answer && item.meaning ? `${item.answer}。${item.meaning}` : '补全本题后生成'}</li>)}</ol>
-                <button className="button secondary small-button" type="button" disabled={locked} onClick={() => setStep('production')}>去预览与导出 <ChevronRight /></button>
+                <div className="step-actions">
+                  <button className="button secondary" type="button" disabled={locked} onClick={() => setStep('questions')}><ChevronLeft /> 上一步：题单与主题</button>
+                  <button className="button primary" type="button" disabled={locked} onClick={() => { setStep('production'); setPreviewView(prepared ? 'full' : 'single'); }}>下一步：预览与导出 <ChevronRight /></button>
+                </div>
               </section>}
               {step === 'production' && <section className="panel panel-body production-panel">
-                <div className="panel-heading"><h2>合成与导出</h2></div>
+                <div className="panel-heading">
+                  <h2>合成与导出</h2>
+                  <button className="text-button" type="button" disabled={!dirty || archived || locked} onClick={save}><Save /> 保存题单</button>
+                </div>
                 {busy && busyScope === 'production' && <div className="feedback note" role="status"><LoaderCircle className="spin" /> {busy}</div>}
                 <Feedback notice={productionNotice} />
                 <fieldset disabled={locked}>
@@ -775,10 +855,10 @@ function App() {
                     </div>
                   </div>
                   <p className="hint">{offline ? '使用已选背景与本机配音，不调用云服务。' : `使用已选背景 · 语音：${providers[data.settings.voiceProvider]}。云端配音按实际配置计费。`}</p>
-                  {dirty && <p className="hint">请先保存当前题单，再合成有声预览或导出。</p>}
+                  {dirty && !archived && <p className="hint">当前修改会在合成有声预览时自动保存。题目尚未填完整时，会提示需要补全的内容。</p>}
                   {!prepared && otherMode && <p className="hint">另一种合成方式已有预览，可切换方式使用。</p>}
                   <div className="production-actions">
-                    <button type="button" className="button primary" disabled={dirty || !saved} onClick={synthesize}><Volume2 /> {prepared ? '重新合成' : '合成有声预览'}</button>
+                    <button type="button" className="button primary" disabled={archived && !saved} onClick={synthesize}><Volume2 /> {prepared ? '重新合成' : '合成有声预览'}</button>
                     {prepared && <button type="button" className="button secondary" onClick={() => {
                       setPreviewView('full');
                       previewColumn.current?.scrollIntoView({ block: 'nearest' });
@@ -797,6 +877,9 @@ function App() {
                       <dt>封面</dt><dd>{outputUrl(result.cover) ? <a href={result.cover} download>下载封面</a> : result.cover}</dd></dl>
                   </div>}
                 </fieldset>
+                <div className="step-actions">
+                  <button className="button secondary" type="button" disabled={locked} onClick={() => setStep('script')}><ChevronLeft /> 上一步：主持台词</button>
+                </div>
               </section>}
             </div>
             <aside ref={previewColumn} className="preview-column" aria-label="画面预览">
@@ -809,15 +892,15 @@ function App() {
                 {isFull && prepared ? (
                   <Player key={prepared.key} component={Quiz} inputProps={{ movie: prepared.movie }} fps={fps}
                     durationInFrames={prepared.movie.frames} compositionWidth={1080} compositionHeight={1920}
-                    controls style={{ width: '100%', height: '100%' }} />
+                    controls spaceKeyToPlayOrPause={false} style={{ width: '100%', height: '100%' }} />
                 ) : !isFull && mock && mockScene ? (
-                  <Player key={JSON.stringify([focus, mock])} ref={player} component={Quiz} inputProps={{ movie: mock }} fps={fps}
+                  <Player key={`${selected}:${focus}`} ref={player} component={Quiz} inputProps={{ movie: mock }} fps={fps}
                     durationInFrames={mock.frames} compositionWidth={1080} compositionHeight={1920}
                     initialFrame={mockScene.countdown} inFrame={mockScene.countdown} outFrame={mockScene.end - 1}
-                    controls style={{ width: '100%', height: '100%' }} />
+                    controls spaceKeyToPlayOrPause={false} style={{ width: '100%', height: '100%' }} />
                 ) : (
                   <div className="poster" style={{ backgroundImage: mockBackground ? `url("${mockBackground}")` : undefined }}>
-                    <span className="poster-copy"><strong>{seriesTitle}</strong><span>{isFull ? (dirty ? '保存题单后合成有声预览' : '尚未合成此方式的有声预览') : `补全第 ${focus + 1} 题后可回放`}</span></span>
+                    <span className="poster-copy"><strong>{seriesTitle}</strong><span>{isFull ? '尚未合成此方式的有声预览' : `补全第 ${focus + 1} 题后可回放`}</span></span>
                   </div>
                 )}
               </div>

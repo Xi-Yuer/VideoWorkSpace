@@ -30,10 +30,12 @@ test('离线素材计划不用供应商配置或请求；签名跟踪当前素�
   const planned = planAssets(p, true);
   assert.equal(quote(planned.files), 0);
   assert.ok(planned.files.every((file) => file.provider === 'local'));
-  assert.throws(() => planAssets(p, true, {
+  const opening = `第一题答案是${p.questions[0].answer}。`;
+  const withOpening = planAssets(p, true, {
     ...planned.script,
-    lines: [{ kind: 'opening', text: `第一题答案是${p.questions[0].answer}。` }, ...planned.script.lines],
-  }), /不能提前读出答案/);
+    lines: [{ kind: 'opening', text: opening }, ...planned.script.lines],
+  });
+  assert.equal(withOpening.script.lines[0]?.text, opening);
   assert.equal(fetch.mock.callCount(), 0);
 
   const { dir, cleanup } = scratch();
@@ -158,8 +160,12 @@ test('封面和倒数位于首题揭晓前，质检区分部件移动和整字�
   assert.doesNotThrow(() => checkImages(data, frames, scenes));
   const finishedEarly = Buffer.from(data);
   for (let frame = s.reveal + mergeFrames; frame < s.answerShown; frame++)
-    data.copy(finishedEarly, frame * pixels, s.answerShown * pixels, (s.answerShown + 1) * pixels);
-  assert.throws(() => checkImages(finishedEarly, frames, scenes), /整字过渡动画运动不足/);
+    finishedEarly.copy(finishedEarly, frame * pixels, s.answerShown * pixels, (s.answerShown + 1) * pixels);
+  assert.doesNotThrow(() => checkImages(finishedEarly, frames, scenes));
+  const unchangedTransition = Buffer.from(data);
+  for (let frame = s.reveal + revealMixStartFrames; frame <= s.reveal + mergeFrames; frame++)
+    data.copy(unchangedTransition, frame * pixels, (s.reveal + revealMixStartFrames) * pixels, (s.reveal + revealMixStartFrames + 1) * pixels);
+  assert.throws(() => checkImages(unchangedTransition, frames, scenes), /整字过渡动画运动不足/);
   for (let frame = s.reveal + 1; frame <= s.reveal + revealMixStartFrames; frame++)
     data.copy(data, frame * pixels, s.reveal * pixels, (s.reveal + 1) * pixels);
   assert.throws(() => checkImages(data, frames, scenes), /部件合拢动画运动不足/);

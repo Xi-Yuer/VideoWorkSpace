@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { Library } from '../library';
 import { deepSeek, suggest } from '../providers/characters';
+import { writeHost } from '../providers/host';
 import { cachedAssetKey, planAssets, prepare, reserve } from '../pipeline/assets';
 import { archiveEpisode, deleteEpisode, episodes, hash, json, load, nextId, read, save, saveEpisode, themes, usedQuestions, validId, type Project } from '../pipeline/content';
 import { artAction, artBoard, projectArtwork } from '../pipeline/art';
@@ -152,6 +153,13 @@ export function dispatch(path: string, body: Record<string, unknown>) {
     }
     case '/api/glyphs':
       return { glyphs: glyphRequest(body.questions) };
+    case '/api/host':
+      return production(() => writeHost(
+        body.questions,
+        deepSeek(reserve),
+        body.kind === 'opening' || body.kind === 'closing' ? body.kind : 'both',
+        { opening: body.opening, closing: body.closing },
+      ));
     case '/api/library':
       return { library: library.decide(body.item, body.status) };
     case '/api/suggest':

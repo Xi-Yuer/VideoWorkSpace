@@ -53,6 +53,9 @@ function Header({ issue, theme: t }: { issue: string; theme: Theme }) {
 }
 
 function Bookend({ intro, count, text, theme: t }: { intro: boolean; count: number; text?: string; theme: Theme }) {
+  const heading = text?.trim() || (intro ? '看部件，猜汉字' : '你答对了几题？');
+  const length = [...heading].length;
+  const fontSize = length <= 9 ? 71 : length <= 14 ? 58 : length <= 20 ? 48 : 42;
   return (
     <>
       <div style={{ ...row(590), gap: 14, color: t.accent }} aria-hidden="true">
@@ -65,12 +68,19 @@ function Bookend({ intro, count, text, theme: t }: { intro: boolean; count: numb
           )}
         </svg>
       </div>
-      <div style={{ ...row(910), fontSize: 71, letterSpacing: 5 }}>
-        {intro ? '看部件，猜汉字' : '你答对了几题？'}
+      <div style={{
+        ...row(910),
+        fontSize,
+        letterSpacing: length <= 9 ? 5 : 2,
+        lineHeight: 1.45,
+        padding: '0 70px',
+        boxSizing: 'border-box',
+      }}>
+        <span style={{ maxWidth: 940, overflowWrap: 'anywhere', textWrap: 'balance' }}>{heading}</span>
       </div>
-      <div style={{ ...row(1055), color: t.text, fontSize: 42, lineHeight: 1.55 }}>
+      <div style={{ ...row(length > 14 ? 1110 : 1055), color: t.text, fontSize: 42, lineHeight: 1.55 }}>
         <span style={{ maxWidth: 800, overflowWrap: 'anywhere', textWrap: 'balance' }}>
-          {text ?? (intro ? `共 ${count} 题 · 每题 3 秒` : `本期共 ${count} 题`)}
+          {intro ? `共 ${count} 题 · 每题 3 秒` : `本期共 ${count} 题`}
         </span>
       </div>
     </>

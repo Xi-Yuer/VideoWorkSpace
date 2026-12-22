@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { dirname } from 'node:path';
 import { character, clue, pendingSource, questionCount, sampleSource, text, type Character } from '../character';
 import type { Theme } from '../timeline';
+import { hostLine } from '../script';
 
 export type Episode = {
   id: string;
@@ -11,6 +12,8 @@ export type Episode = {
   review: 'draft' | 'checked';
   reviewNote?: string;
   archived?: true;
+  opening?: string;
+  closing?: string;
   items: Character[];
 };
 export type Project = {
@@ -79,9 +82,13 @@ export function episode(raw: unknown): Episode {
       throw Error('请先核对各题出处、拆分、读音和释义');
   }
   if (row.archived !== undefined && typeof row.archived !== 'boolean') throw Error('期文件的归档状态无效');
+  const opening = hostLine(row.opening, 'opening');
+  const closing = hostLine(row.closing, 'closing');
   return { id: row.id, title, theme: theme as string, review: row.review, ...(reviewNote ? { reviewNote } : {}),
-    ...(row.archived === true ? { archived: true as const } : {}), items };
+    ...(row.archived === true ? { archived: true as const } : {}),
+    ...(opening ? { opening } : {}), ...(closing ? { closing } : {}), items };
 }
+
 
 function episodePath(id: string) {
   if (!validId(id)) throw Error('无效期号');

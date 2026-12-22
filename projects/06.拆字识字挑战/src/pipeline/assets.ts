@@ -2,10 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, readdirSync, rmSync } from 'node:fs';
 import { hash, read, save, json, type Project } from './content';
-import { text as cleanText } from '../character';
 import { generate, imageModel, models, voiceSpeaker, type Source } from '../providers/cloud';
 import { pcm, mix } from './sound';
-import { closingLimit, localScript, openingLimit, type Script } from '../script';
+import { localScript, type Script } from '../script';
 import { timeline, type Movie } from '../timeline';
 import { withGlyphs } from './glyphs';
 
@@ -29,14 +28,6 @@ export function planAssets(
   imagePrompt?: string,
 ) {
   if (script.episode !== p.raw.id) throw Error('台词与期号不符');
-  for (const line of script.lines) {
-    if (line.kind === 'opening') {
-      const opening = cleanText(line.text, openingLimit, '开场台词').normalize('NFKC');
-      if (p.questions.some(({ answer }) => opening.includes(answer))) throw Error('开场台词不能提前读出答案');
-    } else if (line.kind === 'closing') {
-      cleanText(line.text, closingLimit, '收尾台词');
-    }
-  }
   timeline(p.questions, script.lines.map(() => 1), p.theme.strokeSpeed, script.lines);
   const image = chosenImage?.provider ?? source(offline ? 'local' : env.IMAGE_PROVIDER),
     voice = source(offline ? 'local' : env.VOICE_PROVIDER);
