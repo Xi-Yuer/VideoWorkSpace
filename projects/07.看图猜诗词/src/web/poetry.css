@@ -1,0 +1,216 @@
+[aria-busy='true'] main,
+[aria-busy='true'] header,
+[aria-busy='true'] dialog {
+  pointer-events: none;
+}
+fieldset.inner-fields {
+  padding: 0;
+  margin: 12px 0;
+}
+.editor p,
+.shelf p {
+  line-height: 1.8;
+  color: #62716b;
+  font-size: 13px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.editor input:not([type='checkbox']),
+.editor select,
+.editor textarea,
+.filters input,
+.shelf select {
+  border: 1px solid #daded9;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafbf9;
+  min-width: 0;
+  max-width: 100%;
+}
+.editor textarea {
+  resize: vertical;
+  line-height: 1.7;
+}
+.setting {
+  min-width: 0;
+  margin-top: 10px;
+}
+.tools.wrap,
+.filters {
+  margin: 12px 0;
+}
+.filters input {
+  margin-left: auto;
+}
+.episode-main small {
+  display: block;
+  color: var(--mute);
+  margin-top: 5px;
+  font-size: 12px;
+}
+.poem-slots,
+.strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 18px 0;
+}
+.poem-slots button,
+.strip button,
+.glyphs button {
+  background: #fafaf8;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  flex-direction: column;
+  padding: 11px 4px;
+  overflow: hidden;
+  position: relative;
+}
+.poem-slots b {
+  font: 700 16px var(--serif);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.poem-slots small,
+.strip small,
+.cue span,
+.cue small {
+  font-size: 12px;
+  color: var(--mute);
+}
+button.chosen {
+  border-color: #609a87;
+  background: #edf6f1;
+  color: #174c3c;
+}
+.strip button {
+  padding: 3px;
+  aspect-ratio: 9/16;
+}
+.strip img,
+.gallery img {
+  width: 100%;
+  aspect-ratio: 9/16;
+  object-fit: cover;
+  display: block;
+  border-radius: 8px;
+}
+.strip small {
+  position: absolute;
+  bottom: 5px;
+  color: white;
+  background: #102c26a6;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.glyphs {
+  display: flex;
+  gap: 7px;
+  margin: 8px 0;
+}
+.glyphs button {
+  width: 12%;
+  height: 56px;
+  font: 700 24px var(--serif);
+}
+.glyphs small {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  font: 12px sans-serif;
+  color: var(--red);
+}
+.trio,
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 5px 8px 0;
+  font-size: 13px;
+}
+.toggle input,
+.shelf .toggle input {
+  height: 16px;
+  width: 16px;
+  accent-color: #245e51;
+}
+input[type='range'] {
+  accent-color: #245e51;
+  width: 100%;
+  padding: 0 !important;
+}
+.file {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+details {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0;
+  margin-top: 12px;
+}
+summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 500;
+}
+.copy {
+  white-space: pre-wrap;
+}
+.cue {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 0;
+}
+.cue p {
+  flex: 1;
+}
+.shelf {
+  width: min(760px, 94vw);
+  color: var(--ink);
+}
+.shelf::backdrop {
+  background: #12241f66;
+}
+.gallery button {
+  padding: 0;
+}
+.large {
+  display: block;
+  max-width: 100%;
+  max-height: 73vh;
+  margin: 10px auto;
+}
+.screen {
+  aspect-ratio: 9/16;
+  overflow: hidden;
+  border-radius: 16px;
+}
+aside .tools {
+  justify-content: center;
+}
+@media (max-width: 900px) {
+  .bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+  .trio,
+  .gallery {
+    grid-template-columns: 1fr 1fr;
+  }
+  .poem-slots,
+  .strip {
+    grid-template-columns: repeat(auto-fit, minmax(75px, 1fr));
+  }
+  .cue {
+    flex-wrap: wrap;
+  }
+}
